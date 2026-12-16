@@ -104,7 +104,7 @@
 } @else {
   <div class="docs-body" [class.no-sidebar]="!showSidebar()">
     @if (showSidebar()) {
-      <aside class="docs-sidebar" [class.open]="menuOpen()">
+      <aside class="docs-sidebar" #sidebarEl [class.open]="menuOpen()">
         <nav class="mobile-tabs" aria-label="Seções">
           @if (store.nav()?.guides?.length) {
             <a [routerLink]="sectionLink('guides')" [class.active]="section() === 'guides'" (click)="menuOpen.set(false)">Guias</a>

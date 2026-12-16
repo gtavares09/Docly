@@ -1,5 +1,18 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { combineLatest, filter, map } from 'rxjs';
@@ -11,11 +24,15 @@ import { categoryTree } from '../../shared/category-tree';
 import { Icon } from '../../shared/icon';
 import { postmanEnvironment } from '../../shared/request-tools';
 import { SideResizer } from '../../shared/side-resizer';
+import { centerScrollTop } from '../../shared/sidebar-scroll';
 import { AskPanel } from './ask-panel';
 import { ConsoleStore } from './console-store';
 import { DocsStore, METHOD_SHORT } from './docs-store';
 import { RequestsPanel } from './requests-panel';
 import { SearchDialog } from './search-dialog';
+
+/** Duração da animação que abre um grupo da barra lateral (.nav-cat-body em styles/_docs.scss). */
+const NAV_EXPAND_MS = 220;
 
 @Component({
   selector: 'app-docs-shell',
@@ -47,6 +64,11 @@ export class DocsShell {
   /** Grupos recolhidos na barra lateral, por seção e slug da categoria (salvo por projeto). */
   private readonly collapsedCats = signal<Record<string, boolean>>({});
   private styleEl: HTMLStyleElement | null = null;
+  private readonly injector = inject(Injector);
+  private readonly sidebarEl = viewChild<ElementRef<HTMLElement>>('sidebarEl');
+  private revealTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A primeira rolagem (ao carregar a página) é instantânea; as seguintes, suaves. */
+  private sidebarPlaced = false;
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -117,24 +139,60 @@ export class DocsShell {
       }
       this.styleEl.textContent = css.replace(/<\/?style[^>]*>/gi, '');
     });
-    inject(DestroyRef).onDestroy(() => this.styleEl?.remove());
+    inject(DestroyRef).onDestroy(() => {
+      this.styleEl?.remove();
+      clearTimeout(this.revealTimer);
+    });
 
     // Carrega os grupos recolhidos salvos para este projeto.
     effect(() => {
       const slug = this.store.slug();
       if (slug) this.collapsedCats.set(store(`docly:nav-collapsed:${slug}`, {}));
     });
-    // Ao abrir uma página de um grupo recolhido (pela busca, por link…), o grupo e as pastas acima dele se abrem.
+    // Ao abrir uma página (pela busca, por link…), o grupo dela e as pastas acima dele se abrem,
+    // e a barra lateral rola até ela para o leitor ver onde está.
     effect(() => {
       const page = this.pageSlug();
       const tree = this.tree();
       if (!page) return;
       untracked(() => {
         const owner = tree.owner(page);
-        if (!owner) return;
-        for (const c of [owner, ...tree.ancestors(owner)]) if (this.isCatCollapsed(c)) this.setCat(c, false);
+        let opened = false;
+        for (const c of owner ? [owner, ...tree.ancestors(owner)] : []) {
+          if (this.isCatCollapsed(c)) {
+            this.setCat(c, false);
+            opened = true;
+          }
+        }
+        this.revealActive(opened);
       });
     });
+  }
+
+  /** Leva a barra lateral até a página aberta, depois que ela aparece na tela. */
+  private revealActive(waitExpand: boolean) {
+    clearTimeout(this.revealTimer);
+    afterNextRender(
+      () => {
+        // Com um grupo abrindo, a posição do item só vale depois da animação.
+        if (waitExpand) this.revealTimer = setTimeout(() => this.scrollToActive(), NAV_EXPAND_MS + 30);
+        else this.scrollToActive();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private scrollToActive() {
+    const aside = this.sidebarEl()?.nativeElement;
+    const link = aside?.querySelector<HTMLElement>('.nav-link.active');
+    if (!aside || !link) return;
+    const box = aside.getBoundingClientRect();
+    const top = centerScrollTop({ top: box.top, height: aside.clientHeight, scrollTop: aside.scrollTop }, link.getBoundingClientRect());
+    const first = !this.sidebarPlaced;
+    this.sidebarPlaced = true;
+    if (top === null) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    aside.scrollTo({ top, behavior: first || reduceMotion ? 'auto' : 'smooth' });
   }
 
   private catKey(cat: TreeCategory): string {
