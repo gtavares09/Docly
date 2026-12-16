@@ -1,0 +1,473 @@
+<div class="ep-layout">
+  <!-- ============================================================ coluna central -->
+  <article class="ep-main">
+    <div class="doc-head-row">
+      <p class="doc-crumb">{{ page().category }}</p>
+      <app-page-actions [page]="page()" />
+    </div>
+    <h1 class="doc-title">
+      {{ page().title }}
+      @if (spec().deprecated) {
+        <span class="tag warn">Descontinuado</span>
+      }
+    </h1>
+
+    <div class="request-line {{ method() }}">
+      <span class="method lg solid {{ method() }}">{{ method() }}</span>
+      <code class="rl-url">
+        <span class="rl-base" [title]="baseUrl()">{{ baseUrl() }}</span
+        ><span class="rl-path">
+          @for (seg of pathSegments(); track $index) {
+            @if (seg.param) {
+              <span class="rl-param">{{ seg.text }}</span>
+            } @else {
+              {{ seg.text }}
+            }
+          }
+        </span>
+      </code>
+      <button class="rl-copy" (click)="copy(fullUrlText(), 'url')" [attr.aria-label]="'Copiar URL'">
+        <app-icon [name]="copied() === 'url' ? 'check' : 'copy'" [size]="14" />
+      </button>
+    </div>
+
+    @if (page().excerpt) {
+      <p class="doc-excerpt">{{ page().excerpt }}</p>
+    }
+
+    <!-- Abas: "Testar" (campos, explicação de cada um e respostas) e "Documentação" (o texto do endpoint).
+         Sem texto de documentação, não há abas: a página mostra só os campos. -->
+    @if (hasDocs()) {
+      <div class="ep-tabs" role="tablist" aria-label="Conteúdo do endpoint">
+        <button id="ep-tab-try" class="ep-tab" role="tab" [class.active]="tab() === 'try'" [attr.aria-selected]="tab() === 'try'" aria-controls="ep-panel" (click)="setTab('try')">
+          <app-icon name="play" [size]="12" /> Testar
+          @if (fieldCount()) {
+            <span class="ep-tab-count">{{ fieldCount() }}</span>
+          }
+        </button>
+        <button id="ep-tab-docs" class="ep-tab" role="tab" [class.active]="tab() === 'docs'" [attr.aria-selected]="tab() === 'docs'" aria-controls="ep-panel" (click)="setTab('docs')">
+          <app-icon name="book" [size]="14" /> Documentação
+        </button>
+      </div>
+    }
+
+    <div id="ep-panel" class="ep-panel" [attr.role]="hasDocs() ? 'tabpanel' : null" [attr.aria-labelledby]="hasDocs() ? 'ep-tab-' + tab() : null">
+      @if (tab() === 'docs') {
+        <app-markdown class="ep-desc" [content]="page().content" [linkBase]="store.linkBase()" />
+      } @else {
+        @if (!groups().length && !body()) {
+          <p class="ep-empty">Este endpoint não recebe parâmetros nem corpo. É só clicar em <strong>Try It!</strong> para enviar.</p>
+        }
+
+        <!-- parâmetros -->
+        @for (g of groups(); track g.loc) {
+          <section class="param-group">
+            <h2 class="param-group-title">{{ g.label }}</h2>
+            <div class="param-box">
+              @for (p of g.params; track p.name) {
+                <div class="param-row">
+                  <div class="param-info">
+                    <div class="param-head">
+                      <span class="param-name">{{ p.name }}</span>
+                      <span class="param-type">{{ typeLabel(p.schema) }}</span>
+                      @if (p.required) {
+                        <span class="param-req">obrigatório</span>
+                      }
+                    </div>
+                    @if (p.description) {
+                      <div class="param-desc" [innerHTML]="p.description | inlineMd"></div>
+                    }
+                    @if (p.schema.default !== undefined) {
+                      <div class="param-meta">Padrão: <code>{{ formatValue(p.schema.default) }}</code></div>
+                    }
+                  </div>
+                  <div class="param-input">
+                    @if (p.schema.enum?.length) {
+                      <select class="select input-sm" [ngModel]="value(p)" (ngModelChange)="setValue(p, $event)" [attr.aria-label]="p.name">
+                        <option value="">—</option>
+                        @for (opt of enumValues(p.schema); track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    } @else if (schemaType(p.schema) === 'boolean') {
+                      <select class="select input-sm" [ngModel]="value(p)" (ngModelChange)="setValue(p, $event)" [attr.aria-label]="p.name">
+                        <option value="">—</option>
+                        <option value="true">true</option>
+                        <option value="false">false</option>
+                      </select>
+                    } @else {
+                      <input class="input input-sm" [ngModel]="value(p)" (ngModelChange)="setValue(p, $event)" [placeholder]="placeholderFor(p.schema)" [attr.aria-label]="p.name" spellcheck="false" />
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- corpo -->
+        @if (body(); as b) {
+          <section class="param-group">
+            <div class="param-group-head">
+              <h2 class="param-group-title">
+                Corpo da requisição
+                <span class="faint ct">{{ b.contentType }}</span>
+              </h2>
+              @if (bodyIsObject()) {
+                <div class="segmented">
+                  <button [class.active]="bodyMode() === 'form'" (click)="switchBodyMode('form')">Formulário</button>
+                  <button [class.active]="bodyMode() === 'json'" (click)="switchBodyMode('json')">JSON</button>
+                </div>
+              }
+            </div>
+            @if (b.description) {
+              <p class="param-desc group-desc" [innerHTML]="b.description | inlineMd"></p>
+            }
+            @if (bodyMode() === 'form' && bodyIsObject()) {
+              <div class="param-box">
+                <ng-container *ngTemplateOutlet="bodyFields; context: { $implicit: b.schema, prefix: '' }" />
+              </div>
+            } @else {
+              <textarea
+                class="textarea code body-json"
+                rows="10"
+                spellcheck="false"
+                [ngModel]="bodyJson()"
+                (ngModelChange)="bodyJson.set($event)"
+                aria-label="Corpo da requisição em JSON"
+              ></textarea>
+              @if (builtBody().error) {
+                <p class="field-error">{{ builtBody().error }}</p>
+              }
+            }
+          </section>
+        }
+
+        <!-- respostas -->
+        @if (spec().responses?.length) {
+          <section class="param-group">
+            <h2 class="param-group-title">Respostas</h2>
+            <div class="param-box responses">
+              @for (r of spec().responses; track r.status) {
+                <div class="response-row">
+                  <button class="response-head" (click)="toggle('res:' + r.status); exampleStatus.set(r.status)">
+                    <span class="dot status-code {{ statusClass(r.status) }}"></span>
+                    <span class="status-code {{ statusClass(r.status) }}">{{ r.status }}</span>
+                    <span class="response-desc">{{ r.description || '—' }}</span>
+                    @if (r.schema && isComplex(r.schema)) {
+                      <app-icon [name]="expanded()['res:' + r.status] ? 'chevron-down' : 'chevron-right'" [size]="14" class="faint" />
+                    }
+                  </button>
+                  @if (expanded()['res:' + r.status] && r.schema && isComplex(r.schema)) {
+                    <div class="schema-tree">
+                      <ng-container *ngTemplateOutlet="schemaTree; context: { $implicit: r.schema, path: 'res:' + r.status }" />
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+      }
+    </div>
+
+    @for (key of [page().id]; track key) {
+      <app-page-footer [page]="page()" />
+    }
+  </article>
+
+  <!-- ============================================================ painel Try It -->
+  <aside class="ep-side">
+    <div class="side-sticky">
+      <div class="side-card">
+        @if (project().auth_type !== 'none') {
+          <div class="side-card-head">
+            <app-icon name="key" [size]="14" />
+            <span>Credenciais</span>
+            <span class="spacer"></span>
+            <span class="faint side-hint">{{ authLabel() }}</span>
+          </div>
+          <div class="side-card-body">
+            @if (project().auth_type === 'basic') {
+              <input class="input input-sm" placeholder="usuário" [ngModel]="credentialUser()" (ngModelChange)="setCredentialUser($event)" aria-label="Usuário" autocomplete="off" />
+            }
+            <div class="secret">
+              <input
+                class="input input-sm mono"
+                [type]="showSecret() ? 'text' : 'password'"
+                [placeholder]="project().auth_type === 'basic' ? 'senha' : project().auth_name"
+                [ngModel]="credential()"
+                (ngModelChange)="setCredential($event)"
+                aria-label="Credencial"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button class="btn btn-ghost btn-icon btn-sm" (click)="showSecret.set(!showSecret())" [attr.aria-label]="showSecret() ? 'Ocultar' : 'Mostrar'" [title]="showSecret() ? 'Ocultar' : 'Mostrar'">
+                <app-icon [name]="showSecret() ? 'eye-off' : 'eye'" [size]="14" />
+              </button>
+            </div>
+          </div>
+        }
+        <div class="side-base env-row" [class.bordered]="project().auth_type !== 'none'">
+          <span class="faint">Ambiente</span>
+          @if (cs.envs().length) {
+            <label class="env-select" [title]="baseUrl()">
+              <select [ngModel]="cs.env()?.id" (ngModelChange)="selectEnv($event)" aria-label="Ambiente">
+                @for (e of cs.envs(); track e.id) {
+                  <option [value]="e.id">{{ e.name }} · {{ e.url }}</option>
+                }
+              </select>
+              <app-icon name="chevron-down" [size]="12" />
+            </label>
+          } @else {
+            <code class="base-url">Não configurada</code>
+          }
+          <button class="link-btn" (click)="managingEnvs.set(!managingEnvs())">{{ managingEnvs() ? 'Fechar' : (cs.envs().length ? 'Gerenciar' : 'Adicionar') }}</button>
+        </div>
+        @if (cs.direct()) {
+          <p class="env-note"><app-icon name="host" [size]="12" /> Endereço local: se o servidor do Docly não alcançar, a chamada sai direto do seu navegador (a API precisa liberar CORS).</p>
+        }
+        @if (managingEnvs()) {
+          <div class="env-manager">
+            @for (e of cs.envs(); track e.id) {
+              <div class="env-item">
+                <span class="env-name">{{ e.name }}</span>
+                <code>{{ e.url }}</code>
+                @if (e.custom) {
+                  <button class="btn btn-ghost btn-icon btn-sm" (click)="cs.removeEnv(e.id)" [attr.aria-label]="'Remover ' + e.name" title="Remover"><app-icon name="trash" [size]="13" /></button>
+                } @else {
+                  <span class="faint env-tag">do projeto</span>
+                }
+              </div>
+            }
+            <div class="env-add">
+              <input class="input input-sm" [(ngModel)]="newEnvName" placeholder="Nome (ex.: Local)" aria-label="Nome do ambiente" />
+              <input class="input input-sm mono" [(ngModel)]="newEnvUrl" placeholder="http://localhost:8000" aria-label="URL do ambiente" spellcheck="false" (keydown.enter)="addEnv()" />
+              <button class="btn btn-sm" (click)="addEnv()"><app-icon name="plus" [size]="13" /> Adicionar</button>
+            </div>
+            @if (envError()) {
+              <p class="field-error">{{ envError() }}</p>
+            }
+            <p class="env-hint">Ambientes e credenciais ficam só neste navegador. Cada ambiente guarda a própria credencial.</p>
+          </div>
+        }
+      </div>
+
+      <!-- código -->
+      <div class="code-block snippet-block">
+        <div class="code-head lang-tabs" role="tablist">
+          @for (l of langs(); track l.id) {
+            <button class="code-tab" role="tab" [class.active]="currentLang().id === l.id" [attr.aria-selected]="currentLang().id === l.id" (click)="setLang(l.id)">{{ l.label }}</button>
+          }
+        </div>
+        <pre><code class="hljs" [innerHTML]="snippetHtml()"></code></pre>
+        <div class="snippet-foot">
+          @if (customSample()) {
+            <span class="custom-note" title="Escrito pela equipe da API; não reflete os campos preenchidos">Exemplo da equipe</span>
+          }
+          <button class="code-copy" (click)="copy(snippet(), 'snippet')" title="Copiar o código">
+            <app-icon [name]="copied() === 'snippet' ? 'check' : 'copy'" [size]="13" />
+            {{ copied() === 'snippet' ? 'Copiado' : 'Copiar' }}
+          </button>
+          <div class="n8n-split" (click)="$event.stopPropagation()">
+            <button class="code-copy n8n-btn" (click)="copyN8n()" [title]="'Copiar como nó HTTP Request do n8n (' + (n8nMode() === 'credential' ? 'usa credencial do n8n' : 'leva a chave junto') + ')'">
+              <app-icon [name]="copied() === 'n8n' ? 'check' : 'branch'" [size]="13" /> n8n
+            </button>
+            <button class="code-copy n8n-caret" (click)="n8nMenu.set(!n8nMenu())" aria-label="Mais formatos para copiar" [attr.aria-expanded]="n8nMenu()">
+              <app-icon name="chevron-down" [size]="12" />
+            </button>
+            @if (n8nMenu()) {
+              <div class="menu up">
+                <button (click)="copyN8n('credential')">
+                  <app-icon [name]="n8nMode() === 'credential' ? 'check' : 'lock'" [size]="14" />
+                  <span>Nó do n8n com credencial<small>A chave fica guardada no n8n</small></span>
+                </button>
+                @if (project().auth_type !== 'none') {
+                  <button (click)="copyN8n('inline')">
+                    <app-icon [name]="n8nMode() === 'inline' ? 'check' : 'key'" [size]="14" />
+                    <span>Nó do n8n com a chave atual<small>Prático para testar; evite em workflows compartilhados</small></span>
+                  </button>
+                }
+                <hr />
+                <button (click)="copyAs('curl')"><app-icon name="terminal" [size]="14" /> <span>cURL<small>Import cURL no n8n, Raw text no Postman</small></span></button>
+                <button (click)="copyAs('url')"><app-icon name="link" [size]="14" /> URL com os parâmetros</button>
+                @if (parts().body) {
+                  <button (click)="copyAs('body')"><app-icon name="code" [size]="14" /> Corpo da requisição</button>
+                }
+              </div>
+            }
+          </div>
+          <button class="code-copy" (click)="openSave()" [title]="activeSaved() ? 'Atualizar a requisição salva' : 'Salvar para repetir depois'">
+            <app-icon name="save" [size]="13" /> {{ activeSaved() ? 'Salva' : 'Salvar' }}
+          </button>
+          <span class="spacer"></span>
+          <button class="btn btn-primary btn-sm try-btn" (click)="send()" [disabled]="sending()">
+            @if (sending()) {
+              <span class="spinner"></span> Enviando…
+            } @else {
+              <app-icon name="play" [size]="12" /> Try It!
+            }
+          </button>
+        </div>
+      </div>
+
+      @if (saving()) {
+        <div class="save-box">
+          <label class="faint" for="save-name">Nome da requisição salva</label>
+          <input id="save-name" class="input input-sm" [(ngModel)]="saveName" (keydown.enter)="confirmSave()" (keydown.escape)="saving.set(false)" />
+          @if (activeSaved(); as a) {
+            <label class="check"><input type="checkbox" [(ngModel)]="saveAsNew" /> Salvar como nova (em vez de atualizar "{{ a.name }}")</label>
+          }
+          <p class="faint save-hint">Guarda os parâmetros e o corpo preenchidos. A credencial não é salva junto.</p>
+          <div class="row">
+            <button class="btn btn-primary btn-sm" (click)="confirmSave()"><app-icon name="save" [size]="13" /> Salvar</button>
+            <button class="btn btn-ghost btn-sm" (click)="saving.set(false)">Cancelar</button>
+          </div>
+        </div>
+      }
+
+      @if (sendError()) {
+        <div class="error-box side-error" role="alert">{{ sendError() }}</div>
+      }
+
+      <!-- resposta -->
+      @if (result(); as r) {
+        <div class="code-block response-block live">
+          <div class="code-head">
+            <span class="dot status-code {{ statusClass(r.status) }}"></span>
+            <span class="status-code {{ statusClass(r.status) }}">{{ r.status }} {{ r.status_text }}</span>
+            <span class="resp-meta">{{ r.elapsed_ms }} ms</span><span class="resp-meta">{{ formatBytes(r.size) }}</span>
+            <span class="spacer"></span>
+            @if (resultJson() !== undefined && !showHeaders()) {
+              <button class="code-copy" (click)="setRespView(respView() === 'tree' ? 'text' : 'tree')" [title]="respView() === 'tree' ? 'Ver como texto' : 'Ver como árvore (clique num campo para copiar a expressão do n8n)'">
+                {{ respView() === 'tree' ? 'Texto' : 'Árvore' }}
+              </button>
+            }
+            <button class="code-copy" (click)="showHeaders.set(!showHeaders())">{{ showHeaders() ? 'Corpo' : 'Headers' }}</button>
+            <button class="code-copy" (click)="copyResponse()" aria-label="Copiar resposta" title="Copiar resposta"><app-icon [name]="copied() === 'resp' ? 'check' : 'copy'" [size]="13" /></button>
+            <button class="code-copy" (click)="clearResult()" aria-label="Limpar resposta"><app-icon name="x" [size]="13" /></button>
+          </div>
+          @if (showHeaders()) {
+            <div class="resp-headers">
+              @for (h of headerEntries(r); track h[0]) {
+                <div><span class="hk">{{ h[0] }}</span>: {{ h[1] }}</div>
+              }
+            </div>
+          } @else if (respView() === 'tree' && resultJson() !== undefined) {
+            <p class="tree-hint">Clique num campo para copiar a expressão do n8n, por exemplo <code>{{ n8nExample }}</code></p>
+            <app-json-tree [value]="resultJson()" />
+          } @else {
+            <pre><code class="hljs" [innerHTML]="resultHtml()"></code></pre>
+          }
+          @if (r.truncated) {
+            <p class="resp-trunc">Resposta truncada em 2 MB.</p>
+          }
+        </div>
+      } @else if (examples().length) {
+        <div class="code-block response-block">
+          <div class="code-head">
+            <span class="resp-label">Exemplo de resposta</span>
+            <span class="spacer"></span>
+            @for (ex of examples(); track ex.status) {
+              <button class="code-tab status-tab {{ statusClass(ex.status) }}" [class.active]="currentExample()?.status === ex.status" (click)="exampleStatus.set(ex.status)">
+                {{ ex.status }}
+              </button>
+            }
+          </div>
+          <pre><code class="hljs" [innerHTML]="exampleHtml()"></code></pre>
+        </div>
+      } @else {
+        <div class="resp-placeholder">Clique em <strong>Try It!</strong> para enviar a requisição e ver a resposta aqui.</div>
+      }
+    </div>
+  </aside>
+</div>
+
+<!-- campos do corpo (recursivo) -->
+<ng-template #bodyFields let-schema let-prefix="prefix">
+  @for (entry of childProps(schema); track entry[0]) {
+    @let key = prefix ? prefix + '.' + entry[0] : entry[0];
+    @let prop = entry[1];
+    <div class="param-row" [class.nested]="!!prefix">
+      <div class="param-info">
+        <div class="param-head">
+          <span class="param-name">{{ entry[0] }}</span>
+          <span class="param-type">{{ typeLabel(prop) }}</span>
+          @if (isRequired(schema, entry[0])) {
+            <span class="param-req">obrigatório</span>
+          }
+        </div>
+        @if (prop.description) {
+          <div class="param-desc" [innerHTML]="prop.description | inlineMd"></div>
+        }
+        @if (prop.default !== undefined) {
+          <div class="param-meta">Padrão: <code>{{ formatValue(prop.default) }}</code></div>
+        }
+        @if (schemaType(prop) === 'object' && prop.properties) {
+          <button class="child-toggle" (click)="toggle('body:' + key)">
+            <app-icon [name]="expanded()['body:' + key] ? 'chevron-down' : 'chevron-right'" [size]="13" />
+            {{ expanded()['body:' + key] ? 'Ocultar campos' : 'Mostrar ' + childProps(prop).length + ' campos' }}
+          </button>
+        }
+      </div>
+      @if (!(schemaType(prop) === 'object' && prop.properties)) {
+        <div class="param-input">
+          @if (prop.enum?.length) {
+            <select class="select input-sm" [ngModel]="bodyValues()[key] ?? ''" (ngModelChange)="setBodyValue(key, $event)" [attr.aria-label]="key">
+              <option value="">—</option>
+              @for (opt of enumValues(prop); track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+          } @else if (schemaType(prop) === 'boolean') {
+            <select class="select input-sm" [ngModel]="bodyValues()[key] ?? ''" (ngModelChange)="setBodyValue(key, $event)" [attr.aria-label]="key">
+              <option value="">—</option>
+              <option value="true">true</option>
+              <option value="false">false</option>
+            </select>
+          } @else {
+            <input class="input input-sm" [ngModel]="bodyValues()[key] ?? ''" (ngModelChange)="setBodyValue(key, $event)" [placeholder]="placeholderFor(prop)" [attr.aria-label]="key" spellcheck="false" />
+          }
+        </div>
+      }
+    </div>
+    @if (schemaType(prop) === 'object' && prop.properties && expanded()['body:' + key]) {
+      <div class="param-children">
+        <ng-container *ngTemplateOutlet="bodyFields; context: { $implicit: prop, prefix: key }" />
+      </div>
+    }
+  }
+</ng-template>
+
+<!-- árvore de schema (respostas) -->
+<ng-template #schemaTree let-schema let-path="path">
+  @for (entry of childProps(schema); track entry[0]) {
+    @let key = path + '.' + entry[0];
+    @let prop = entry[1];
+    <div class="schema-row">
+      <div class="param-head">
+        @if (isComplex(prop)) {
+          <button class="tree-toggle" (click)="toggle(key)" [attr.aria-label]="expanded()[key] ? 'Recolher' : 'Expandir'">
+            <app-icon [name]="expanded()[key] ? 'chevron-down' : 'chevron-right'" [size]="13" />
+          </button>
+        }
+        <span class="param-name">{{ entry[0] }}</span>
+        <span class="param-type">{{ typeLabel(prop) }}</span>
+        @if (isRequired(schema, entry[0])) {
+          <span class="param-req">obrigatório</span>
+        }
+      </div>
+      @if (prop.description) {
+        <div class="param-desc" [innerHTML]="prop.description | inlineMd"></div>
+      }
+      @if (prop.enum?.length) {
+        <div class="param-meta">Valores: @for (v of enumValues(prop); track v) {<code>{{ v }}</code> }</div>
+      }
+      @if (isComplex(prop) && expanded()[key]) {
+        <div class="schema-children">
+          <ng-container *ngTemplateOutlet="schemaTree; context: { $implicit: prop, path: key }" />
+        </div>
+      }
+    </div>
+  }
+</ng-template>

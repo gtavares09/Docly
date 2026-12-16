@@ -1,0 +1,257 @@
+@if (form(); as f) {
+  <div class="admin-pad narrow">
+    <div class="page-head">
+      <div>
+        <h1>Configurações</h1>
+        <p class="muted">Identidade, portal, console Try It e integrações.</p>
+      </div>
+      @if (!readonly() && tab() !== 'integrations') {
+        <button class="btn btn-primary" (click)="save()" [disabled]="saving()">
+          @if (saving()) {
+            <span class="spinner"></span>
+          }
+          Salvar configurações
+        </button>
+      }
+    </div>
+
+    @if (readonly()) {
+      <div class="readonly-bar standalone"><app-icon name="lock" [size]="14" /> Somente administradores alteram as configurações do projeto.</div>
+    }
+
+    <nav class="settings-tabs" role="tablist">
+      <button role="tab" [class.active]="tab() === 'general'" (click)="tab.set('general')">Geral</button>
+      <button role="tab" [class.active]="tab() === 'portal'" (click)="tab.set('portal')">Portal</button>
+      <button role="tab" [class.active]="tab() === 'api'" (click)="tab.set('api')">API e Try It</button>
+      <button role="tab" [class.active]="tab() === 'integrations'" (click)="tab.set('integrations')">Integrações e IA</button>
+    </nav>
+
+    <fieldset class="settings-fieldset" [disabled]="readonly()">
+      @switch (tab()) {
+        @case ('general') {
+          <section class="settings-section">
+            <h2>Identidade</h2>
+            <div class="field">
+              <label for="s-name">Nome do projeto</label>
+              <input id="s-name" class="input" [(ngModel)]="f.name" />
+            </div>
+            <div class="field">
+              <label for="s-slug">Endereço da documentação</label>
+              <div class="slug-input big">
+                <span class="faint">{{ origin }}/docs/</span>
+                <input id="s-slug" class="input code" [(ngModel)]="f.slug" spellcheck="false" />
+              </div>
+              <span class="hint">Mudar o endereço quebra links já compartilhados.</span>
+            </div>
+            <div class="field">
+              <label for="s-desc">Descrição</label>
+              <textarea id="s-desc" class="textarea" rows="2" [(ngModel)]="f.description"></textarea>
+              <span class="hint">Aparece na página inicial, nos resultados de busca do Google e no llms.txt.</span>
+            </div>
+            <label class="switch"><input type="checkbox" [(ngModel)]="f.is_public" /> Documentação pública (qualquer pessoa com o link pode ler)</label>
+          </section>
+
+          <section class="settings-section">
+            <h2>Aparência</h2>
+            <div class="field">
+              <span class="field-label">Cor de destaque</span>
+              <div class="color-row">
+                @for (c of presets; track c) {
+                  <button type="button" class="swatch" [style.background]="c" [class.active]="f.primary_color.toLowerCase() === c.toLowerCase()" (click)="f.primary_color = c" [attr.aria-label]="'Usar ' + c"></button>
+                }
+                <input type="color" class="color-input" [(ngModel)]="f.primary_color" aria-label="Cor personalizada" />
+                <code class="faint">{{ f.primary_color }}</code>
+              </div>
+              <div class="color-preview" [style.--accent]="f.primary_color">
+                <span class="tab-preview">Referência da API</span>
+                <button class="btn btn-primary btn-sm" type="button"><app-icon name="play" [size]="12" /> Try It!</button>
+                <span class="tag accent">link ativo</span>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Logo</span>
+              <div class="logo-row">
+                @if (f.logo_url) {
+                  <img [src]="f.logo_url" alt="Logo atual" class="logo-preview" />
+                }
+                <label class="btn btn-sm">
+                  <app-icon name="upload" [size]="14" /> Enviar imagem
+                  <input type="file" accept="image/*" hidden (change)="uploadLogo($event)" />
+                </label>
+                <input class="input input-sm" [(ngModel)]="f.logo_url" placeholder="ou cole a URL da imagem" />
+                @if (f.logo_url) {
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="f.logo_url = ''">Remover</button>
+                }
+              </div>
+            </div>
+          </section>
+
+          @if (store.role() === 'owner') {
+            <section class="settings-section danger-zone">
+              <h2>Excluir projeto</h2>
+              <p class="muted">Remove a documentação, todas as versões e páginas, o changelog e o feedback dos leitores. Não dá para desfazer.</p>
+              <button type="button" class="btn btn-danger" (click)="deleteProject()"><app-icon name="trash" [size]="14" /> Excluir {{ store.project()?.name }}</button>
+            </section>
+          }
+        }
+
+        @case ('portal') {
+          <section class="settings-section">
+            <h2>Aviso no topo</h2>
+            <div class="field">
+              <label for="s-ann">Mensagem</label>
+              <input id="s-ann" class="input" [(ngModel)]="f.announcement" maxlength="300" placeholder="Ex.: A versão 2.0 da API já está disponível." />
+              <span class="hint">Fica no topo de todas as páginas até o leitor fechar. Deixe vazio para não mostrar.</span>
+            </div>
+            <div class="field">
+              <label for="s-ann-link">Link "Saiba mais" (opcional)</label>
+              <input id="s-ann-link" class="input code" [(ngModel)]="f.announcement_link" placeholder="/changelog ou https://…" />
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h2>Página inicial</h2>
+            <label class="switch"><input type="checkbox" [(ngModel)]="f.landing_enabled" /> Mostrar uma página inicial em vez de abrir direto o primeiro guia</label>
+            @if (f.landing_enabled) {
+              <div class="field">
+                <span class="field-label">Conteúdo da página inicial</span>
+                <span class="hint">Use <code>:::cards</code> para atalhos. A busca, o título e a lista de seções aparecem automaticamente.</span>
+                <app-md-editor [(value)]="f.landing_content" placeholder=":::cards&#10;- [Começar agora](/guides/introducao) Primeiros passos&#10;:::" />
+              </div>
+            }
+          </section>
+
+          <section class="settings-section">
+            <h2>Rodapé e suporte</h2>
+            <div class="field">
+              <label for="s-support">Link de suporte</label>
+              <input id="s-support" class="input code" [(ngModel)]="f.support_url" placeholder="https://suaempresa.com/suporte ou mailto:dev@suaempresa.com" />
+              <span class="hint">Aparece no rodapé e o assistente de IA indica quando não souber responder.</span>
+            </div>
+            <div class="field">
+              <span class="field-label">Links do rodapé</span>
+              @for (l of f.footer_links; track $index; let i = $index) {
+                <div class="footer-link-row">
+                  <input class="input input-sm" [(ngModel)]="l.label" placeholder="Texto" [attr.aria-label]="'Texto do link ' + (i + 1)" />
+                  <input class="input input-sm code" [(ngModel)]="l.url" placeholder="https://" [attr.aria-label]="'Endereço do link ' + (i + 1)" />
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeFooterLink(i)" aria-label="Remover link"><app-icon name="trash" [size]="14" /></button>
+                </div>
+              }
+              @if (f.footer_links.length < 12) {
+                <button type="button" class="btn btn-sm add-footer" (click)="addFooterLink()"><app-icon name="plus" [size]="14" /> Link</button>
+              }
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h2>CSS personalizado</h2>
+            <p class="muted small">Aplicado só no portal público. Use para ajustes finos de marca, por exemplo <code>.docs-header {{ '{' }} border-bottom-width: 2px; {{ '}' }}</code>.</p>
+            <textarea class="textarea code" rows="8" [(ngModel)]="f.custom_css" spellcheck="false" aria-label="CSS personalizado" placeholder=":root {{ '{' }} --font-sans: 'Inter', sans-serif; {{ '}' }}"></textarea>
+          </section>
+        }
+
+        @case ('api') {
+          <section class="settings-section">
+            <h2>Servidor e autenticação</h2>
+            <div class="field">
+              <label for="s-base">URL base</label>
+              <input id="s-base" class="input code" [(ngModel)]="f.base_url" placeholder="https://api.suaempresa.com/v1" spellcheck="false" />
+              <span class="hint">
+                Sem API pronta? Use o mock server, que responde com os exemplos documentados:
+                <button type="button" class="link-btn" (click)="useMock()">usar {{ mockUrl() }}</button>
+              </span>
+            </div>
+            <div class="field">
+              <span class="field-label">Outros ambientes</span>
+              <span class="hint">Aparecem no seletor "Ambiente" do Try It, ao lado da URL base (ex.: Sandbox, Homologação, outro domínio). Cada leitor guarda a própria credencial por ambiente, só no navegador dele.</span>
+              @for (s of f.servers; track $index; let i = $index) {
+                <div class="footer-link-row">
+                  <input class="input input-sm" [(ngModel)]="s.name" placeholder="Sandbox" [attr.aria-label]="'Nome do ambiente ' + (i + 1)" />
+                  <input class="input input-sm code" [(ngModel)]="s.url" placeholder="https://sandbox.suaempresa.com" spellcheck="false" [attr.aria-label]="'URL do ambiente ' + (i + 1)" />
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeServer(i)" aria-label="Remover ambiente"><app-icon name="trash" [size]="14" /></button>
+                </div>
+              }
+              @if (f.servers.length < 12) {
+                <button type="button" class="btn btn-sm add-footer" (click)="addServer()"><app-icon name="plus" [size]="14" /> Ambiente</button>
+              }
+            </div>
+            <div class="field">
+              <label for="s-auth">Autenticação</label>
+              <select id="s-auth" class="select" [(ngModel)]="f.auth_type" (ngModelChange)="onAuthType($event)">
+                <option value="none">Nenhuma</option>
+                <option value="apiKey">API Key (header ou query)</option>
+                <option value="bearer">Bearer token (Authorization: Bearer …)</option>
+                <option value="basic">Basic auth (usuário e senha)</option>
+              </select>
+            </div>
+            @if (f.auth_type === 'apiKey') {
+              <div class="two-col">
+                <div class="field">
+                  <label for="s-key">Nome da chave</label>
+                  <input id="s-key" class="input code" [(ngModel)]="f.auth_name" placeholder="token" />
+                </div>
+                <div class="field">
+                  <label for="s-in">Enviada em</label>
+                  <select id="s-in" class="select" [(ngModel)]="f.auth_in">
+                    <option value="header">Header</option>
+                    <option value="query">Query string</option>
+                  </select>
+                </div>
+              </div>
+            }
+          </section>
+          <section class="settings-section">
+            <h2>Exemplos de código</h2>
+            <div class="lang-checks">
+              @for (l of langs; track l.id) {
+                <label class="check"><input type="checkbox" [checked]="f.languages.includes(l.id)" (change)="toggleLang(l.id)" /> {{ l.label }}</label>
+              }
+            </div>
+          </section>
+        }
+
+        @case ('integrations') {
+          <section class="settings-section">
+            <h2>Assistente de IA</h2>
+            @if (store.project()?.ai_available) {
+              <label class="switch"><input type="checkbox" [ngModel]="f.ai_enabled" (ngModelChange)="f.ai_enabled = $event; save()" /> Mostrar "Perguntar à IA" no portal</label>
+              <p class="muted small">Os leitores fazem perguntas e recebem respostas com links para as páginas usadas. As perguntas aparecem na visão geral.</p>
+            } @else {
+              <div class="inline-note">
+                <app-icon name="info" [size]="14" />
+                O assistente está desligado neste servidor. Para ligar, defina a variável <code>ANTHROPIC_API_KEY</code> no backend e reinicie.
+              </div>
+            }
+          </section>
+
+          <section class="settings-section">
+            <h2>Servidor MCP</h2>
+            <p class="muted small">Permite que assistentes como Claude, Cursor e VS Code consultem esta documentação diretamente. Ferramentas disponíveis: <code>search_docs</code>, <code>get_page</code> e <code>list_pages</code>.</p>
+            <div class="copy-field">
+              <code>{{ mcpUrl() }}</code>
+              <button type="button" class="btn btn-sm" (click)="copy(mcpUrl(), 'mcp')"><app-icon [name]="copied() === 'mcp' ? 'check' : 'copy'" [size]="13" /> {{ copied() === 'mcp' ? 'Copiado' : 'Copiar' }}</button>
+            </div>
+            <details class="md-accordion">
+              <summary>Configuração para clientes MCP</summary>
+              <div class="md-accordion-body">
+                <pre class="config-pre">{{ mcpConfig() }}</pre>
+                <button type="button" class="btn btn-sm" (click)="copy(mcpConfig(), 'mcpcfg')">{{ copied() === 'mcpcfg' ? 'Copiado' : 'Copiar JSON' }}</button>
+              </div>
+            </details>
+          </section>
+
+          <section class="settings-section">
+            <h2>Arquivos para ferramentas e buscadores</h2>
+            <ul class="integration-links">
+              <li><a [href]="publicApi() + '/llms.txt'" target="_blank" rel="noopener">llms.txt</a><span class="faint">Índice da documentação para IAs</span></li>
+              <li><a [href]="publicApi() + '/llms-full.txt'" target="_blank" rel="noopener">llms-full.txt</a><span class="faint">Documentação inteira em um arquivo de texto</span></li>
+              <li><a [href]="publicApi() + '/openapi.json'" target="_blank" rel="noopener">openapi.json</a><span class="faint">Especificação OpenAPI 3.1 da versão padrão</span></li>
+              <li><a [href]="publicApi() + '/postman.json'" target="_blank" rel="noopener">postman.json</a><span class="faint">Coleção do Postman</span></li>
+              <li><a [href]="publicApi() + '/sitemap.xml'" target="_blank" rel="noopener">sitemap.xml</a><span class="faint">Mapa do site para o Google</span></li>
+            </ul>
+          </section>
+        }
+      }
+    </fieldset>
+  </div>
+}

@@ -1,0 +1,206 @@
+@if (loading() && !page()) {
+  <div class="admin-loading"><span class="spinner"></span></div>
+} @else if (error()) {
+  <div class="admin-pad">
+    <div class="empty"><h3>{{ error() }}</h3></div>
+  </div>
+} @else if (page(); as p) {
+  <!-- Abrindo outra página: a atual fica esmaecida e sem cliques até a nova chegar -->
+  <div class="editor" [class.is-switching]="loading()" [attr.aria-busy]="loading()">
+    <div class="editor-bar">
+      <span class="editor-crumb">
+        {{ p.section === 'reference' ? 'Referência' : 'Guias' }} / {{ categoryName() }}
+      </span>
+      <span class="spacer"></span>
+      <span class="save-state" [class.dirty]="dirty() && !loading()">
+        @if (loading()) {
+          <span class="switch-loading"><span class="spinner"></span> Carregando…</span>
+        } @else if (saving()) {
+          <span class="spinner"></span> Salvando…
+        } @else if (dirty()) {
+          <span class="dot"></span> Alterações não salvas
+        } @else {
+          Salvo {{ p.updated_at | timeAgo }}{{ p.updated_by ? ' por ' + p.updated_by : '' }}
+        }
+      </span>
+      <label class="switch" [title]="hidden() ? 'Oculta: só você vê' : 'Publicada: visível na documentação'">
+        <input type="checkbox" [checked]="!hidden()" (change)="toggleHidden()" />
+        {{ hidden() ? 'Oculta' : 'Publicada' }}
+      </label>
+      <a class="btn btn-sm btn-ghost" [href]="viewUrl()" target="_blank" rel="noopener" title="Ver na documentação"><app-icon name="external" [size]="14" /></a>
+      <button class="btn btn-sm btn-ghost" (click)="openHistory()" title="Histórico de alterações"><app-icon name="clock" [size]="14" /> Histórico</button>
+      @if (store.canEdit()) {
+        <div class="menu-wrap">
+          <button class="btn btn-sm btn-ghost btn-icon" (click)="moreMenu.set(!moreMenu())" aria-label="Mais ações"><app-icon name="more" [size]="15" /></button>
+          @if (moreMenu()) {
+            <div class="menu right">
+              <button (click)="duplicate()"><app-icon name="duplicate" [size]="14" /> Duplicar</button>
+              <button class="danger" (click)="remove()"><app-icon name="trash" [size]="14" /> Excluir página</button>
+            </div>
+          }
+        </div>
+        <button class="btn btn-primary btn-sm" (click)="save()" [disabled]="saving() || !dirty()">
+          <app-icon name="save" [size]="14" /> Salvar <kbd class="kbd-inv">⌘S</kbd>
+        </button>
+      }
+    </div>
+    @if (!store.canEdit()) {
+      <div class="readonly-bar"><app-icon name="lock" [size]="14" /> Você tem acesso de leitura a este projeto. Peça a um administrador para virar editor.</div>
+    }
+    @if (hiddenFolder(); as folder) {
+      <div class="readonly-bar">
+        <app-icon name="eye-off" [size]="14" />
+        <span>
+          Esta página está na pasta oculta <strong>{{ folder.title }}</strong>: só aparece para quem está logado, mesmo marcada como Publicada.
+          Para mostrar a todos, use "Publicar pasta" no menu ⋮ da pasta.
+        </span>
+      </div>
+    }
+
+    <div class="editor-body">
+      <input class="title-input" [ngModel]="title()" (ngModelChange)="title.set($event)" placeholder="Título da página" aria-label="Título" />
+      <input class="excerpt-input" [ngModel]="excerpt()" (ngModelChange)="excerpt.set($event)" placeholder="Resumo curto que aparece abaixo do título (opcional)" aria-label="Resumo" />
+
+      @if (isEndpoint()) {
+        <div class="request-line edit {{ method() }}">
+          <select class="method-select m-color {{ method() }}" [ngModel]="method()" (ngModelChange)="method.set($event)" aria-label="Método HTTP">
+            @for (m of methods; track m) {
+              <option [value]="m">{{ m.toUpperCase() }}</option>
+            }
+          </select>
+          <span class="rl-base">{{ store.project()?.base_url }}</span>
+          <input class="path-input" [ngModel]="path()" (ngModelChange)="path.set($event)" placeholder="/recurso/{id}" aria-label="Caminho" spellcheck="false" />
+        </div>
+        @if (missingPathParams().length) {
+          <div class="inline-note">
+            <app-icon name="info" [size]="14" />
+            O caminho usa {{ missingPathParams().join(', ') }}, mas esse(s) parâmetro(s) ainda não estão documentados.
+            <button class="link-btn" (click)="addMissingPathParams()">Adicionar agora</button>
+          </div>
+        }
+      }
+
+      <div class="meta-row">
+        <div class="field">
+          <label for="pe-cat">Categoria</label>
+          <select id="pe-cat" class="select input-sm" [ngModel]="categoryId()" (ngModelChange)="categoryId.set(+$event); parentId.set(null)">
+            @for (c of sectionCategories(); track c.id) {
+              <option [value]="c.id">{{ indent(c.depth) }}{{ c.title }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="pe-parent">Página pai</label>
+          <select id="pe-parent" class="select input-sm" [ngModel]="parentId() ?? ''" (ngModelChange)="parentId.set($event ? +$event : null)" [disabled]="hasChildren()">
+            <option value="">Nenhuma (página raiz)</option>
+            @for (o of parentOptions(); track o.id) {
+              <option [value]="o.id">{{ o.title }}</option>
+            }
+          </select>
+        </div>
+        <div class="field slug-field">
+          <label for="pe-slug">Endereço</label>
+          <div class="slug-input">
+            <span class="faint">/{{ p.section }}/</span>
+            <input id="pe-slug" class="input input-sm code" [ngModel]="slug()" (ngModelChange)="slug.set($event)" spellcheck="false" />
+          </div>
+        </div>
+        @if (isEndpoint()) {
+          <label class="check deprecated-check"><input type="checkbox" [ngModel]="deprecated()" (ngModelChange)="deprecated.set($event)" /> Descontinuado</label>
+        }
+      </div>
+
+      @if (isEndpoint()) {
+        <div class="editor-tabs" role="tablist">
+          <button role="tab" [class.active]="tab() === 'description'" (click)="tab.set('description')">Descrição</button>
+          <button role="tab" [class.active]="tab() === 'params'" (click)="tab.set('params')">Parâmetros <span class="count">{{ params().length }}</span></button>
+          <button role="tab" [class.active]="tab() === 'body'" (click)="tab.set('body')">Corpo @if (body()) {<span class="count">{{ body()!.contentType.split('/')[1] }}</span>}</button>
+          <button role="tab" [class.active]="tab() === 'responses'" (click)="tab.set('responses')">Respostas <span class="count">{{ responses().length }}</span></button>
+          <button role="tab" [class.active]="tab() === 'samples'" (click)="tab.set('samples')">Exemplos de código @if (codeSamples().length) {<span class="count">{{ codeSamples().length }}</span>}</button>
+        </div>
+      }
+
+      <div class="editor-pane">
+        @switch (isEndpoint() ? tab() : 'description') {
+          @case ('description') {
+            <app-md-editor [value]="content()" (valueChange)="content.set($event)" [placeholder]="isEndpoint() ? 'Explique o que este endpoint faz, quando usar e regras de negócio importantes…' : 'Escreva o conteúdo da página em markdown…'" />
+          }
+          @case ('params') {
+            <app-params-editor [params]="params()" (paramsChange)="params.set($event)" />
+          }
+          @case ('body') {
+            <app-body-editor [body]="body()" (bodyChange)="body.set($event)" />
+          }
+          @case ('responses') {
+            <app-responses-editor [responses]="responses()" (responsesChange)="responses.set($event)" />
+          }
+          @case ('samples') {
+            <p class="muted small samples-intro">Por padrão os exemplos são gerados a partir dos parâmetros. Escreva um exemplo aqui para substituir o gerado em uma linguagem (útil para mostrar o SDK oficial).</p>
+            <div class="edit-table">
+              @for (c of codeSamples(); track $index; let i = $index) {
+                <div class="edit-row">
+                  <div class="edit-grid samples">
+                    <select class="select input-sm" [ngModel]="c.lang" (ngModelChange)="patchSample(i, { lang: $event })" aria-label="Linguagem">
+                      @for (l of langs; track l.id) {
+                        <option [value]="l.id">{{ l.label }}</option>
+                      }
+                    </select>
+                    <span class="spacer"></span>
+                    <button class="btn btn-ghost btn-icon btn-sm" (click)="removeSample(i)" aria-label="Remover exemplo"><app-icon name="trash" [size]="14" /></button>
+                  </div>
+                  <textarea class="textarea code" rows="9" [ngModel]="c.code" (ngModelChange)="patchSample(i, { code: $event })" spellcheck="false" placeholder="const client = new MinhaApi({ token });" aria-label="Código"></textarea>
+                </div>
+              }
+            </div>
+            <div class="row edit-actions">
+              <button class="btn btn-sm" (click)="addSample()"><app-icon name="plus" [size]="14" /> Exemplo personalizado</button>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (historyOpen()) {
+  <div class="ask-backdrop" (mousedown)="historyOpen.set(false)"></div>
+  <aside class="history-panel" role="dialog" aria-label="Histórico de alterações" (keydown.escape)="historyOpen.set(false)">
+    <header class="ask-head">
+      <app-icon name="clock" [size]="16" />
+      <div class="ask-head-text">
+        <strong>Histórico de alterações</strong>
+        <span class="faint">As 50 versões mais recentes desta página</span>
+      </div>
+      <button class="btn btn-ghost btn-icon btn-sm" (click)="historyOpen.set(false)" aria-label="Fechar"><app-icon name="x" [size]="16" /></button>
+    </header>
+    <div class="history-body">
+      <ul class="history-list">
+        @for (r of revisions(); track r.id) {
+          <li>
+            <button [class.active]="selectedRevision()?.id === r.id" (click)="selectedRevision.set(r)">
+              <strong>{{ r.created_at | timeAgo }}</strong>
+              <span class="faint">por {{ r.author || 'alguém' }}</span>
+            </button>
+          </li>
+        } @empty {
+          <li class="faint history-empty">Nenhuma alteração anterior. O histórico começa a partir do próximo salvamento.</li>
+        }
+      </ul>
+      @if (selectedRevision(); as r) {
+        <div class="history-preview">
+          <div class="row">
+            <strong>{{ r.title }}</strong>
+            <span class="spacer"></span>
+            @if (store.canEdit()) {
+              <button class="btn btn-sm btn-primary" (click)="restore(r)">Restaurar esta versão</button>
+            }
+          </div>
+          @if (page()?.kind === 'endpoint') {
+            <p class="mono small">{{ r.method.toUpperCase() }} {{ r.path }}, {{ r.api.parameters.length || 0 }} parâmetro(s), {{ r.api.responses.length || 0 }} resposta(s)</p>
+          }
+          <app-markdown [content]="r.content || '_Sem conteúdo._'" />
+        </div>
+      }
+    </div>
+  </aside>
+}

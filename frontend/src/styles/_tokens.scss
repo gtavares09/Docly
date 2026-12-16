@@ -1,0 +1,143 @@
+// Docly — sistema visual "Espectro"
+// Base em tinta azul-marinho; as cinco cores dos métodos HTTP formam a assinatura da marca.
+// No portal de cada projeto, --accent é sobrescrito pela cor escolhida pelo cliente.
+:root {
+  --font-sans: 'Schibsted Grotesk Variable', 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --mono-stretch: 87.5%;
+
+  // Tinta (texto e superfícies escuras)
+  --ink: #12152e;
+  --ink-2: #1c2142;
+
+  // Superfícies
+  --canvas: #f5f6fa; // fundo do app (atrás dos painéis)
+  --bg: #ffffff; // papel: painéis e conteúdo
+  --bg-subtle: #f7f8fb;
+  --bg-muted: #eef0f6;
+  --bg-hover: #f1f3f9;
+  --border: #e3e6ef;
+  --border-strong: #cdd2e1;
+
+  // Texto
+  --text: #161a33;
+  --text-body: #2e3352;
+  --text-muted: #5d6385;
+  --text-faint: #8c91ad;
+
+  // Cor interativa do app (links, foco). No portal vira a cor do projeto.
+  --accent: #3346eb;
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 32%, transparent);
+  --accent-text: color-mix(in srgb, var(--accent) 86%, #000);
+
+  // Botão primário: tinta no app, cor do projeto no portal
+  --primary: var(--ink);
+  --primary-hover: #262b52;
+  --primary-ink: #ffffff;
+
+  // Espectro dos métodos HTTP
+  --m-get: #0c9b72;
+  --m-post: #2f62ea;
+  --m-put: #d9850a;
+  --m-patch: #8452ec;
+  --m-delete: #df3e45;
+  --m-other: #5d6385;
+
+  --ok: #0c9b72;
+  --warn: #c77a06;
+  --danger: #df3e45;
+  --info: #2f62ea;
+
+  // Painéis de código / console
+  --code-bg: #0f1228;
+  --code-bg-2: #151a36;
+  --code-border: #242a4d;
+  --code-text: #dfe3f5;
+  --code-muted: #8a91b8;
+
+  --radius-s: 5px;
+  --radius: 8px;
+  --radius-l: 12px;
+  --radius-xl: 18px;
+
+  --shadow-soft: 0 1px 2px rgb(18 21 46 / 0.05);
+  --shadow-card: 0 1px 2px rgb(18 21 46 / 0.04), 0 4px 14px -6px rgb(18 21 46 / 0.08);
+  --shadow-pop: 0 24px 60px -20px rgb(18 21 46 / 0.35), 0 4px 12px rgb(18 21 46 / 0.08);
+
+  --header-h: 62px;
+  --sidebar-w: 276px;
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --brand-tile: #252b58;
+  --ink: #0b0d1e;
+  --ink-2: #161a35;
+
+  --canvas: #0b0d1c;
+  --bg: #11142a;
+  --bg-subtle: #141831;
+  --bg-muted: #1b2040;
+  --bg-hover: #181c38;
+  --border: #242947;
+  --border-strong: #333a61;
+
+  --text: #eceefa;
+  --text-body: #c9cde6;
+  --text-muted: #9ca1c2;
+  --text-faint: #6c7297;
+
+  --accent: #7b8aff;
+  --accent-ink: #0b0d1e;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 42%, transparent);
+  --accent-text: color-mix(in srgb, var(--accent) 70%, #fff);
+
+  --primary: #eceefa;
+  --primary-hover: #ffffff;
+  --primary-ink: #11142a;
+
+  --m-get: #3fcf9d;
+  --m-post: #6b93ff;
+  --m-put: #f4ad3d;
+  --m-patch: #ae8bff;
+  --m-delete: #ff6b70;
+
+  --ok: #3fcf9d;
+  --warn: #f4ad3d;
+  --danger: #ff6b70;
+  --info: #6b93ff;
+
+  --code-bg: #090b19;
+  --code-bg-2: #0f1226;
+  --code-border: #20264a;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 4px 12px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+// No portal (e na prévia de cor) o destaque é a cor do projeto: recalcula as variações
+// e usa essa cor nos botões principais.
+.docs,
+.color-preview {
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 32%, transparent);
+  --accent-text: color-mix(in srgb, var(--accent) 86%, #000);
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  --primary: var(--accent);
+  --primary-hover: color-mix(in srgb, var(--accent) 86%, #000);
+  --primary-ink: #ffffff;
+}
+
+[data-theme='dark'] .docs,
+[data-theme='dark'] .color-preview {
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --accent-text: color-mix(in srgb, var(--accent) 62%, #fff);
+  --primary-hover: color-mix(in srgb, var(--accent) 82%, #fff);
+}

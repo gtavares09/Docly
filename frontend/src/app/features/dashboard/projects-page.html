@@ -1,0 +1,151 @@
+<app-topbar />
+
+<main class="dash">
+  <section class="dash-hero">
+    <div>
+      <p class="dash-greeting">{{ greeting() }}</p>
+      <h1>Suas documentações</h1>
+      @if (!loading() && projects().length) {
+        <p class="dash-summary">
+          <span><strong>{{ totals().projects }}</strong> {{ totals().projects === 1 ? 'projeto' : 'projetos' }}</span>
+          <span><strong>{{ totals().guides }}</strong> guias</span>
+          <span><strong>{{ totals().endpoints }}</strong> endpoints documentados</span>
+        </p>
+      }
+    </div>
+    <button class="btn btn-primary btn-lg" (click)="openCreate()"><app-icon name="plus" [size]="16" /> Novo projeto</button>
+  </section>
+
+  @if (loading()) {
+    <div class="project-grid">
+      @for (i of [1, 2, 3]; track i) {
+        <div class="skeleton" style="height: 236px; border-radius: 16px"></div>
+      }
+    </div>
+  } @else if (!projects().length) {
+    <div class="dash-empty">
+      <div class="dash-empty-art" aria-hidden="true">
+        @for (m of methodOrder; track m; let i = $index) {
+          <span class="method solid {{ m }}" [style.--i]="i">{{ m }}</span>
+        }
+      </div>
+      <h2>Crie sua primeira documentação</h2>
+      <p class="muted">Comece do zero ou importe um arquivo OpenAPI e tenha a referência pronta em segundos.</p>
+      <button class="btn btn-primary btn-lg" (click)="openCreate()"><app-icon name="plus" [size]="16" /> Novo projeto</button>
+    </div>
+  } @else {
+    <div class="project-grid">
+      @for (p of projects(); track p.id) {
+        <article class="project-card" [style.--pc]="p.primary_color">
+          <div class="pc-cover">
+            <span class="pc-tile">
+              @if (p.logo_url) {
+                <img [src]="p.logo_url" alt="" />
+              } @else {
+                {{ p.name.charAt(0) }}
+              }
+            </span>
+            <div class="pc-badges">
+              @if (p.role !== 'owner') {
+                <span class="pc-badge">{{ roleLabels[p.role] }}</span>
+              }
+              <span class="pc-badge" [class.public]="p.is_public">
+                <app-icon [name]="p.is_public ? 'globe' : 'lock'" [size]="12" />
+                {{ p.is_public ? 'Pública' : 'Privada' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="pc-body">
+            <a class="pc-title stretched" [routerLink]="['/dashboard', p.id]">{{ p.name }}</a>
+            <span class="pc-slug">/docs/{{ p.slug }}</span>
+            <p class="pc-desc">{{ summary(p.description) || 'Sem descrição.' }}</p>
+
+            <div class="pc-methods" [attr.aria-label]="methodTotal(p) + ' endpoints por método'">
+              @if (methodTotal(p)) {
+                <div class="pc-bar">
+                  @for (m of methodOrder; track m) {
+                    @if (methodCount(p, m)) {
+                      <span class="seg {{ m }}" [style.flex-grow]="methodCount(p, m)"></span>
+                    }
+                  }
+                </div>
+                <div class="pc-legend">
+                  @for (m of methodOrder; track m) {
+                    @if (methodCount(p, m)) {
+                      <span class="pc-legend-item"><span class="dot m-color {{ m }}"></span>{{ m.toUpperCase() }} {{ methodCount(p, m) }}</span>
+                    }
+                  }
+                </div>
+              } @else {
+                <div class="pc-bar empty"></div>
+                <span class="pc-legend faint">Nenhum endpoint ainda</span>
+              }
+            </div>
+          </div>
+
+          <footer class="pc-foot">
+            <span title="Guias"><app-icon name="book" [size]="14" /> {{ p.page_count }}</span>
+            <span title="Endpoints"><app-icon name="code" [size]="14" /> {{ p.endpoint_count }}</span>
+            <span title="Versões"><app-icon name="branch" [size]="14" /> {{ p.version_count }}</span>
+            <span class="spacer"></span>
+            <span class="pc-updated">{{ p.updated_at | timeAgo }}</span>
+            <a class="pc-action" [href]="'/docs/' + p.slug + '?preview=1'" target="_blank" rel="noopener" title="Abrir documentação" aria-label="Abrir documentação">
+              <app-icon name="external" [size]="15" />
+            </a>
+          </footer>
+        </article>
+      }
+      <button class="project-new" (click)="openCreate()">
+        <span class="project-new-icon"><app-icon name="plus" [size]="20" /></span>
+        <strong>Novo projeto</strong>
+        <span>Do zero ou a partir de um OpenAPI</span>
+      </button>
+    </div>
+  }
+</main>
+
+@if (creating()) {
+  <div appOverlay (dismiss)="creating.set(false)">
+    <form class="modal" (ngSubmit)="create()" (keydown.escape)="creating.set(false)">
+      <div class="modal-head">
+        <h2>Novo projeto</h2>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="np-name">Nome da API ou produto</label>
+          <input id="np-name" class="input" name="name" [(ngModel)]="name" (ngModelChange)="onName($event)" placeholder="Ex.: Pagamentos API" required autofocus />
+        </div>
+        <div class="field">
+          <label for="np-slug">Endereço da documentação</label>
+          <div class="slug-input">
+            <span class="faint">/docs/</span>
+            <input id="np-slug" class="input code" name="slug" [(ngModel)]="slug" (ngModelChange)="slugTouched = true" (blur)="normalizeSlug()" spellcheck="false" placeholder="pagamentos-api" />
+          </div>
+          <span class="hint">É o final do link que os leitores abrem: {{ docsBase }}{{ slug || 'pagamentos-api' }}. Preenchido a partir do nome; dá para mudar depois nas configurações.</span>
+        </div>
+        <div class="field">
+          <span class="field-label">Arquivo OpenAPI <span class="faint">(opcional)</span></span>
+          <label class="file-drop" [class.has-file]="fileName">
+            <app-icon [name]="fileName ? 'check' : 'upload'" [size]="18" />
+            <span>{{ fileName || 'Escolher arquivo JSON ou YAML' }}</span>
+            <input type="file" accept=".json,.yaml,.yml" (change)="onFile($event)" hidden />
+          </label>
+          <span class="hint">OpenAPI 3 ou Swagger 2. Dá para importar depois também.</span>
+        </div>
+        @if (error()) {
+          <div class="error-box">{{ error() }}</div>
+        }
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" (click)="creating.set(false)">Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="busy() || !name.trim()">
+          @if (busy()) {
+            <span class="spinner"></span>
+          }
+          Criar projeto
+        </button>
+      </div>
+    </form>
+  </div>
+}

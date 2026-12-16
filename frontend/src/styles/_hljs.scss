@@ -1,0 +1,73 @@
+/* Syntax highlight do painel escuro, com cores tiradas do espectro dos métodos */
+.hljs {
+  color: #dfe3f5;
+  background: transparent;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #6c739b;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-section,
+.hljs-doctag {
+  color: #b79bff;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: #5fe0b0;
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+  color: #ffbd5c;
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-built_in {
+  color: #82a6ff;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property {
+  color: #8ad8ff;
+}
+
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-params {
+  color: #ffd48a;
+}
+
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: #ff8f94;
+}
+
+.hljs-deletion {
+  color: #ff8f94;
+}
+
+.hljs-punctuation {
+  color: #9aa1c8;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}

@@ -1,0 +1,66 @@
+# Produção com PostgreSQL: copie .env.example para .env, ajuste os valores e rode
+#   docker compose up -d --build
+# A aplicação fica em http://localhost:8080 (coloque um proxy com HTTPS na frente).
+
+# Rotação dos logs de todos os serviços (sem isso os logs crescem até encher o disco).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: docly
+      POSTGRES_USER: docly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docly -d docly"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DOCLY_ENV: production
+      DOCLY_DATABASE_URL: postgresql+psycopg://docly:${POSTGRES_PASSWORD}@db:5432/docly
+      DOCLY_DATA_DIR: /data
+      DOCLY_SECRET_KEY: ${DOCLY_SECRET_KEY:?defina DOCLY_SECRET_KEY no .env}
+      DOCLY_PUBLIC_APP_URL: ${DOCLY_PUBLIC_APP_URL:-http://localhost:8080}
+      DOCLY_PUBLIC_API_URL: ${DOCLY_PUBLIC_API_URL:-http://localhost:8080}
+      DOCLY_CORS_ORIGINS: ${DOCLY_CORS_ORIGINS:-http://localhost:8080}
+      DOCLY_SEED_DEMO: ${DOCLY_SEED_DEMO:-false}
+      DOCLY_TRYIT_BLOCK_PRIVATE: ${DOCLY_TRYIT_BLOCK_PRIVATE:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DOCLY_AI_MODEL: ${DOCLY_AI_MODEL:-claude-opus-5-5}
+      DOCLY_AI_EFFORT: ${DOCLY_AI_EFFORT:-low}
+    volumes:
+      - uploads:/data
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      backend:
+        condition: service_healthy
+        # Reinicia o nginx quando o backend é recriado num deploy (o nginx guarda o IP antigo do backend).
+        restart: true
+    ports:
+      - "${DOCLY_PORT:-8080}:80"
+
+volumes:
+  pgdata:
+  uploads:

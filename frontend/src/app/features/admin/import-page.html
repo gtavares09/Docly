@@ -1,0 +1,331 @@
+<div class="admin-pad narrow">
+  <div class="page-head">
+    <div>
+      <h1>Importar e exportar</h1>
+      <p class="muted">Gere a referência da API a partir de um arquivo OpenAPI 3, Swagger 2 ou de uma coleção do Postman. Cada tag (ou pasta do Postman) vira uma categoria e cada operação vira um endpoint.</p>
+    </div>
+  </div>
+
+  <!-- ============================================================ importar -->
+  <section class="settings-section">
+    <h2>Importar</h2>
+    <div class="segmented">
+      <button [class.active]="source() === 'file'" (click)="source.set('file')">Arquivo</button>
+      <button [class.active]="source() === 'url'" (click)="source.set('url')">URL</button>
+      <button [class.active]="source() === 'paste'" (click)="source.set('paste')">Colar conteúdo</button>
+    </div>
+
+    @switch (source()) {
+      @case ('file') {
+        <label class="dropzone" [class.over]="dragOver()" (dragover)="$event.preventDefault(); dragOver.set(true)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+          <app-icon name="upload" [size]="22" />
+          @if (file(); as f) {
+            <strong>{{ f.name }}</strong>
+            <span class="faint">{{ (f.size / 1024).toFixed(1) }} KB. Clique para trocar.</span>
+          } @else {
+            <strong>Arraste o arquivo aqui ou clique para escolher</strong>
+            <span class="faint">openapi.yaml, swagger.json ou coleção do Postman (.postman_collection.json)</span>
+          }
+          <input type="file" accept=".json,.yaml,.yml,application/json,text/yaml" hidden (change)="onFile($event)" />
+        </label>
+        <p class="hint-line">
+          <app-icon name="info" [size]="13" />
+          Do Postman: nos três pontos da coleção, <strong>Export</strong> &gt; Collection v2.1. De um projeto Django com drf-spectacular:
+          <code>python manage.py spectacular --file openapi.yaml</code>
+        </p>
+      }
+      @case ('url') {
+        <div class="field">
+          <label for="imp-url">URL da especificação ou da coleção</label>
+          <input id="imp-url" class="input code" [(ngModel)]="url" placeholder="https://api.suaempresa.com/openapi.json" spellcheck="false" />
+        </div>
+      }
+      @case ('paste') {
+        <textarea class="textarea code" rows="12" [(ngModel)]="content" placeholder="openapi: 3.1.0&#10;info:&#10;  title: Minha API&#10;paths: …&#10;&#10;ou o JSON de uma coleção do Postman" spellcheck="false" aria-label="Conteúdo da especificação"></textarea>
+      }
+    }
+
+    <div class="field">
+      <span class="field-label">Como aplicar na versão v{{ store.version()?.name }}</span>
+      <div class="mode-options">
+        <label class="mode-option" [class.active]="mode === 'sync'">
+          <input type="radio" name="mode" value="sync" [(ngModel)]="mode" />
+          <strong>Sincronizar</strong>
+          <span>Atualiza endpoints existentes (mesmo método e caminho), cria os novos e oculta os que saíram. Textos do painel e endpoints ocultados à mão são mantidos.</span>
+        </label>
+        <label class="mode-option" [class.active]="mode === 'merge'">
+          <input type="radio" name="mode" value="merge" [(ngModel)]="mode" />
+          <strong>Só adicionar</strong>
+          <span>Cria todos os endpoints como novos, sem mexer nos atuais.</span>
+        </label>
+        <label class="mode-option" [class.active]="mode === 'replace'">
+          <input type="radio" name="mode" value="replace" [(ngModel)]="mode" />
+          <strong>Substituir tudo</strong>
+          <span>Apaga a referência desta versão e importa do zero.</span>
+        </label>
+      </div>
+    </div>
+    @if (mode === 'sync') {
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="createChangelog" />
+        Criar um rascunho no changelog com as mudanças detectadas
+      </label>
+    }
+    @if (rules().length || newHidden()) {
+      <p class="hint-line">
+        <app-icon name="lock" [size]="13" />
+        @if (rules().length) {
+          {{ rules().length }} regra(s) de exclusão ativa(s).
+        }
+        @if (newHidden()) {
+          Endpoints novos entram ocultos para revisão.
+        }
+        <a href="#regras" (click)="$event.preventDefault(); scrollTo('regras')">Ver regras</a>
+      </p>
+    }
+
+    <div class="row">
+      <button class="btn" (click)="run(true)" [disabled]="busy() || !canRun()" title="Mostra o que vai mudar, sem gravar nada">
+        @if (busy() && previewing()) {
+          <span class="spinner"></span>
+        } @else {
+          <app-icon name="eye" [size]="14" />
+        }
+        Pré-visualizar
+      </button>
+      <button class="btn btn-primary" (click)="run(false)" [disabled]="busy() || !canRun()">
+        @if (busy() && !previewing()) {
+          <span class="spinner"></span>
+        }
+        Importar
+      </button>
+      <span class="faint">Os guias não são alterados.</span>
+    </div>
+
+    @if (error()) {
+      <div class="error-box" role="alert">{{ error() }}</div>
+    }
+
+    @if (result(); as r) {
+      @if (r.dry_run) {
+        <div class="import-result preview">
+          <app-icon name="eye" [size]="16" />
+          <div>
+            <strong>Pré-visualização{{ r.source === 'postman' ? ' da coleção do Postman' : '' }}: nada foi gravado.</strong>
+            {{ r.endpoints }} endpoint(s) novo(s), {{ r.updated }} atualizado(s){{ r.hidden ? ', ' + r.hidden + ' seriam ocultados' : '' }}{{ r.excluded.length ? ', ' + r.excluded.length + ' ficam de fora pelas regras' : '' }}.
+            @for (w of r.warnings; track w) {
+              <p class="warn-line">{{ w }}</p>
+            }
+            <div class="row">
+              <button class="btn btn-primary btn-sm" (click)="run(false)" [disabled]="busy()">Aplicar importação</button>
+              <span class="faint">Ajuste as regras abaixo e pré-visualize de novo, se precisar.</span>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="import-result">
+          <app-icon name="check" [size]="16" />
+          <div>
+            <strong>{{ r.title || 'Especificação' }} importada{{ r.source === 'postman' ? ' a partir da coleção do Postman' : '' }}.</strong>
+            {{ r.endpoints }} endpoint(s) novo(s), {{ r.updated }} atualizado(s){{ r.hidden ? ', ' + r.hidden + ' ocultado(s)' : '' }}{{ r.excluded.length ? ', ' + r.excluded.length + ' deixado(s) de fora pelas regras' : '' }}.
+            @for (w of r.warnings; track w) {
+              <p class="warn-line">{{ w }}</p>
+            }
+            @if (r.changelog_entry_id) {
+              <p>Um rascunho com as mudanças foi criado no <a routerLink="../changelog">changelog</a>. Revise e publique.</p>
+            }
+          </div>
+        </div>
+        @if (r.new_hidden && pendingReview().length) {
+          <div class="review-box">
+            <app-icon name="eye-off" [size]="16" />
+            <div>
+              <strong>{{ pendingReview().length }} endpoint(s) novo(s) entraram ocultos.</strong>
+              Só a equipe vê. Revise na árvore de páginas e publique quando estiverem prontos.
+            </div>
+            <button class="btn btn-sm" (click)="publishNew()" [disabled]="publishing()">Publicar todos</button>
+          </div>
+        }
+      }
+
+      @if (r.excluded.length) {
+        <details class="md-accordion excluded-box">
+          <summary><app-icon name="lock" [size]="13" /> {{ r.excluded.length }} endpoint(s) fora da documentação (regras de exclusão ou x-internal)</summary>
+          <div class="md-accordion-body">
+            <ul class="diff-list compact">
+              @for (c of r.excluded; track c.method + c.path) {
+                <li>
+                  <div class="diff-line">
+                    <span class="method {{ c.method }}">{{ c.method }}</span>
+                    <code>{{ c.path }}</code>
+                    <span class="muted">{{ c.title }}</span>
+                  </div>
+                </li>
+              }
+            </ul>
+          </div>
+        </details>
+      }
+
+      @if (r.diff; as d) {
+        <div class="diff">
+          @if (!d.added.length && !d.removed.length && !d.changed.length) {
+            <p class="faint">Nenhuma diferença em relação à referência atual.</p>
+          }
+          @if (breaking(d) > 0) {
+            <p class="diff-breaking"><app-icon name="alert" [size]="14" /> {{ breaking(d) }} mudança(s) incompatível(is): podem quebrar integrações existentes.</p>
+          }
+          @for (group of [{ label: 'Removidos', items: d.removed, kind: 'removed' }, { label: 'Alterados', items: d.changed, kind: 'changed' }, { label: 'Novos', items: d.added, kind: 'added' }]; track group.kind) {
+            @if (group.items.length) {
+              <h3 class="diff-title">{{ group.label }} ({{ group.items.length }})</h3>
+              <ul class="diff-list">
+                @for (c of group.items; track c.method + c.path) {
+                  <li [class.breaking]="c.breaking">
+                    <div class="diff-line">
+                      <span class="method {{ c.method }}">{{ c.method }}</span>
+                      <code>{{ c.path }}</code>
+                      <span class="muted">{{ c.title }}</span>
+                      @if (c.breaking) {
+                        <span class="tag danger">Incompatível</span>
+                      }
+                      @if (group.kind === 'added' && store.canAdmin()) {
+                        <span class="spacer"></span>
+                        <button class="link-btn" (click)="addRule(c.method.toUpperCase() + ' ' + c.path)" title="Nunca publicar esta rota">Excluir rota</button>
+                        @if (parentPrefix(c.path); as prefix) {
+                          <button class="link-btn" (click)="addRule(prefix)" [title]="'Nunca publicar nada em ' + prefix">Excluir {{ prefix }}</button>
+                        }
+                      }
+                    </div>
+                    @if (group.kind === 'changed') {
+                      <ul class="diff-details">
+                        @for (detail of c.details; track detail) {
+                          <li [innerHTML]="detail | inlineMd"></li>
+                        }
+                      </ul>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <!-- ============================================================ regras -->
+  <section class="settings-section" id="regras">
+    <h2>O que nunca vai para a documentação</h2>
+    <p class="muted small">
+      Rotas internas (administração, emissão de token, debug) ficam de fora em toda importação e sincronização, mesmo que estejam no arquivo.
+      Se uma delas já estiver publicada, ela é ocultada na próxima importação. Operações marcadas com <code>x-internal: true</code> também ficam de fora.
+    </p>
+    <fieldset class="settings-fieldset" [disabled]="!store.canAdmin()">
+      <div class="field">
+        <label for="rules">Regras de exclusão, uma por linha</label>
+        <textarea id="rules" class="textarea code" rows="6" [ngModel]="rulesText()" (ngModelChange)="rulesText.set($event)" spellcheck="false" [placeholder]="rulesPlaceholder"></textarea>
+        <span class="hint">
+          <code>/v1/super-admin</code> exclui o caminho e tudo abaixo dele · <code>/v1/*/debug/</code> usa curinga ·
+          <code>POST /v1/service/token/</code> só aquele método · <code>tag:Interno</code> uma tag inteira · linhas com <code>#</code> são comentários
+        </span>
+      </div>
+      <label class="check">
+        <input type="checkbox" [ngModel]="newHidden()" (ngModelChange)="newHidden.set($event)" />
+        Endpoints novos entram ocultos, para a equipe revisar antes de publicar
+      </label>
+      <div class="row">
+        <button class="btn btn-primary" (click)="saveRules()" [disabled]="savingRules() || !rulesDirty()">
+          @if (savingRules()) {
+            <span class="spinner"></span>
+          }
+          Salvar regras
+        </button>
+        @if (rulesDirty()) {
+          <span class="faint">Alterações não salvas.</span>
+        }
+        @if (!store.canAdmin()) {
+          <span class="faint">Só administradores alteram as regras.</span>
+        }
+      </div>
+    </fieldset>
+  </section>
+
+  <!-- ============================================================ CI -->
+  <section class="settings-section">
+    <h2>Sincronização automática pelo CI</h2>
+    <p class="muted small">
+      O pipeline da API envia a especificação a cada deploy e a documentação se atualiza sozinha, com as mesmas regras de exclusão e o rascunho de changelog quando algo muda.
+      Aceita OpenAPI, Swagger e coleções do Postman.
+    </p>
+
+    @if (newKey(); as key) {
+      <div class="key-box" role="status">
+        <strong><app-icon name="key" [size]="14" /> Chave criada. Copie agora: ela não aparece de novo.</strong>
+        <div class="copy-field">
+          <code>{{ key }}</code>
+          <button type="button" class="btn btn-sm" (click)="copy(key, 'key')"><app-icon [name]="copied() === 'key' ? 'check' : 'copy'" [size]="13" /> {{ copied() === 'key' ? 'Copiado' : 'Copiar' }}</button>
+        </div>
+        <span class="faint">Guarde como segredo do repositório (ex.: <code>DOCLY_SYNC_KEY</code> em Settings &gt; Secrets and variables &gt; Actions).</span>
+      </div>
+    } @else if (store.project()?.sync_key_hint) {
+      <p class="key-status">
+        <app-icon name="check" [size]="14" /> Chave ativa terminando em <code>…{{ store.project()!.sync_key_hint }}</code>.
+        @if (store.project()!.synced_at) {
+          Última sincronização {{ store.project()!.synced_at | date: 'dd/MM/yyyy HH:mm' }}.
+        } @else {
+          Ainda não foi usada.
+        }
+      </p>
+    }
+
+    @if (store.canAdmin()) {
+      <div class="row">
+        <button class="btn" (click)="createKey()" [disabled]="keyBusy()">
+          <app-icon name="key" [size]="14" /> {{ store.project()?.sync_key_hint ? 'Gerar nova chave' : 'Gerar chave de sincronização' }}
+        </button>
+        @if (store.project()?.sync_key_hint) {
+          <button class="btn btn-ghost" (click)="revokeKey()" [disabled]="keyBusy()">Revogar</button>
+        }
+      </div>
+    }
+
+    <div class="code-tabs-admin">
+      <div class="segmented">
+        <button [class.active]="ciTab() === 'actions'" (click)="ciTab.set('actions')">GitHub Actions (Django)</button>
+        <button [class.active]="ciTab() === 'curl'" (click)="ciTab.set('curl')">cURL</button>
+      </div>
+      <pre class="config-pre">{{ ciTab() === 'actions' ? ciActions() : ciCurl() }}</pre>
+      <div class="row">
+        <button type="button" class="btn btn-sm" (click)="copy(ciTab() === 'actions' ? ciActions() : ciCurl(), 'ci')">{{ copied() === 'ci' ? 'Copiado' : 'Copiar' }}</button>
+        <span class="faint">Opções na URL: <code>?dry_run=true</code> só mostra o que mudaria · <code>?version=2.0</code> outra versão · <code>?changelog=false</code> sem rascunho</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ exportar -->
+  <section class="settings-section">
+    <h2>Exportar</h2>
+    <p class="muted">Baixe a referência para usar no Postman, em geradores de SDK ou para importar em outro projeto. Os arquivos do painel incluem os endpoints ocultos; os links públicos, não.</p>
+    <div class="row wrap">
+      <button class="btn" (click)="download('json')"><app-icon name="download" [size]="14" /> openapi.json</button>
+      <button class="btn" (click)="download('yaml')"><app-icon name="download" [size]="14" /> openapi.yaml</button>
+      <button class="btn" (click)="downloadPostman()"><app-icon name="download" [size]="14" /> Coleção do Postman</button>
+      @for (env of envs(); track env.url) {
+        <button class="btn" (click)="downloadPostmanEnv(env.name, env.url)" [title]="'Ambiente do Postman com baseUrl ' + env.url"><app-icon name="globe" [size]="14" /> Ambiente {{ env.name }}</button>
+      }
+    </div>
+    <div class="field">
+      <span class="field-label">Importar no Postman por link (reimporte quando a API mudar)</span>
+      <div class="copy-field">
+        <code>{{ origin }}{{ publicBase() }}/postman.json</code>
+        <button type="button" class="btn btn-sm" (click)="copy(origin + publicBase() + '/postman.json', 'pm')"><app-icon [name]="copied() === 'pm' ? 'check' : 'copy'" [size]="13" /> {{ copied() === 'pm' ? 'Copiado' : 'Copiar' }}</button>
+      </div>
+      <span class="hint">No Postman: <strong>Import</strong> &gt; cole o link. Depois, importe o ambiente acima e preencha a chave.</span>
+    </div>
+    <div class="row wrap">
+      <a class="btn btn-ghost" [href]="publicBase() + '/openapi.json'" target="_blank" rel="noopener"><app-icon name="external" [size]="14" /> openapi.json público</a>
+      <a class="btn btn-ghost" [href]="publicBase() + '/openapi.yaml'" target="_blank" rel="noopener"><app-icon name="external" [size]="14" /> openapi.yaml público</a>
+      <a class="btn btn-ghost" [href]="publicBase() + '/llms.txt'" target="_blank" rel="noopener"><app-icon name="external" [size]="14" /> llms.txt</a>
+    </div>
+  </section>
+</div>

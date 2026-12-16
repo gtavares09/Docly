@@ -1,0 +1,266 @@
+@if (banner(); as text) {
+  <div class="announce" role="region" aria-label="Aviso">
+    <app-icon name="info" [size]="15" />
+    <span>{{ text }}</span>
+    @if (bannerLink(); as link) {
+      @if (link.internal) {
+        <a [routerLink]="link.href">Saiba mais</a>
+      } @else {
+        <a [href]="link.href" target="_blank" rel="noopener">Saiba mais</a>
+      }
+    }
+    <button class="announce-close" (click)="dismissBanner()" aria-label="Fechar aviso"><app-icon name="x" [size]="14" /></button>
+  </div>
+}
+
+<header class="docs-header">
+  <button class="btn btn-ghost btn-icon menu-btn" (click)="menuOpen.set(!menuOpen())" aria-label="Abrir menu">
+    <app-icon [name]="menuOpen() ? 'x' : 'menu'" [size]="18" />
+  </button>
+  <a class="docs-brand" [routerLink]="store.linkBase()">
+    @if (project()?.logo_url) {
+      <img [src]="project()!.logo_url" alt="" />
+    } @else {
+      <span class="brand-initial">{{ (project()?.name || '?').charAt(0) }}</span>
+    }
+    <span class="brand-name">{{ project()?.name }}</span>
+  </a>
+
+  @if ((store.nav()?.versions?.length ?? 0) > 1) {
+    <label class="version-select" title="Versão da documentação">
+      <span class="sr-only">Versão</span>
+      <select [value]="store.version()?.slug" (change)="switchVersion($any($event.target).value)">
+        @for (v of store.nav()!.versions; track v.slug) {
+          <option [value]="v.slug" [selected]="v.slug === store.version()?.slug">
+            v{{ v.name }}{{ v.is_beta ? ' (beta)' : '' }}{{ v.is_deprecated ? ' (descontinuada)' : '' }}
+          </option>
+        }
+      </select>
+      <app-icon name="chevron-down" [size]="12" />
+    </label>
+  }
+
+  <nav class="docs-tabs" aria-label="Seções">
+    @if (store.nav()?.guides?.length) {
+      <a [routerLink]="sectionLink('guides')" [class.active]="section() === 'guides'">Guias</a>
+    }
+    @if (store.nav()?.reference?.length) {
+      <a [routerLink]="sectionLink('reference')" [class.active]="section() === 'reference'">Referência da API</a>
+    }
+    @if (project()?.has_changelog) {
+      <a [routerLink]="[store.linkBase(), 'changelog']" [class.active]="section() === 'changelog'">Changelog</a>
+    }
+  </nav>
+
+  <span class="spacer"></span>
+
+  <button class="search-trigger" (click)="store.searchOpen.set(true)">
+    <app-icon name="search" [size]="15" />
+    <span>Buscar</span>
+    <kbd>{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
+  </button>
+  @if (store.nav()?.reference?.length) {
+    <button class="btn btn-sm req-trigger" (click)="cs.panelOpen.set(true)" title="Requisições salvas e histórico ({{ isMac ? '⌘' : 'Ctrl' }} J)">
+      <app-icon name="terminal" [size]="14" /> <span>Requisições</span>
+      @if (cs.saved().length) {
+        <span class="req-count">{{ cs.saved().length }}</span>
+      }
+    </button>
+  }
+  @if (project()?.ai_enabled) {
+    <button class="btn btn-sm ask-trigger" (click)="openAsk()" title="Perguntar à IA ({{ isMac ? '⌘' : 'Ctrl' }} I)">
+      <app-icon name="sparkles" [size]="14" /> <span>Perguntar à IA</span>
+    </button>
+  }
+  <button class="btn btn-ghost btn-icon" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'">
+    <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+  </button>
+  @if (project()?.can_edit) {
+    <a class="btn btn-sm edit-link" [routerLink]="['/dashboard', project()!.id]"><app-icon name="pencil" [size]="14" /> Editar</a>
+  }
+</header>
+
+@if (store.version()?.is_deprecated) {
+  <div class="preview-bar deprecated">
+    <app-icon name="alert" [size]="14" /> Você está vendo a versão {{ store.version()!.name }}, que foi descontinuada.
+    <a [routerLink]="['/docs', store.slug()]">Ir para a versão atual</a>
+  </div>
+}
+
+@if (store.loading()) {
+  <div class="docs-loading"><span class="spinner"></span></div>
+} @else if (store.error()) {
+  <div class="docs-error">
+    <div class="empty">
+      <h3>{{ store.error() }}</h3>
+      @if (auth.isLoggedIn()) {
+        <p>Confira o endereço da documentação.</p>
+      } @else {
+        <p>Confira o endereço. Se a documentação for privada, entre com sua conta para ver.</p>
+        <a class="btn btn-primary" routerLink="/login" [queryParams]="{ next: router.url }">Entrar</a>
+      }
+    </div>
+  </div>
+} @else {
+  <div class="docs-body" [class.no-sidebar]="!showSidebar()">
+    @if (showSidebar()) {
+      <aside class="docs-sidebar" [class.open]="menuOpen()">
+        <nav class="mobile-tabs" aria-label="Seções">
+          @if (store.nav()?.guides?.length) {
+            <a [routerLink]="sectionLink('guides')" [class.active]="section() === 'guides'" (click)="menuOpen.set(false)">Guias</a>
+          }
+          @if (store.nav()?.reference?.length) {
+            <a [routerLink]="sectionLink('reference')" [class.active]="section() === 'reference'" (click)="menuOpen.set(false)">Referência da API</a>
+          }
+          @if (project()?.has_changelog) {
+            <a [routerLink]="[store.linkBase(), 'changelog']" (click)="menuOpen.set(false)">Changelog</a>
+          }
+        </nav>
+        @if (sidebar().length > 1) {
+          <div class="nav-actions">
+            <button class="link-btn" (click)="setAllCats(!allCollapsed())">
+              <app-icon [name]="allCollapsed() ? 'chevron-down' : 'chevron-right'" [size]="13" />
+              {{ allCollapsed() ? 'Expandir todos os grupos' : 'Recolher todos os grupos' }}
+            </button>
+          </div>
+        }
+        @for (cat of tree().roots; track cat.id) {
+          <ng-container *ngTemplateOutlet="navCat; context: { $implicit: cat }" />
+        } @empty {
+          <p class="faint nav-empty">Nenhuma página publicada nesta seção.</p>
+        }
+        @if (section() === 'reference') {
+          <div class="nav-tools">
+            <span class="nav-tools-title">Usar em outras ferramentas</span>
+            <a [href]="'/api/public/projects/' + store.slug() + '/postman.json' + (store.versionParam() ? '?version=' + store.versionParam() : '')" download>
+              <app-icon name="download" [size]="13" /> Coleção do Postman
+            </a>
+            <button class="nav-tool-btn" (click)="copyPostmanLink()" title="No Postman: Import > Link. Reimporte quando a API mudar.">
+              <app-icon name="link" [size]="13" /> Link para importar no Postman
+            </button>
+            @if (cs.env()) {
+              <button class="nav-tool-btn" (click)="downloadPostmanEnv()" [title]="'Variáveis baseUrl e credencial para ' + cs.env()!.name">
+                <app-icon name="globe" [size]="13" /> Ambiente do Postman ({{ cs.env()!.name }})
+              </button>
+            }
+            <a [href]="'/api/public/projects/' + store.slug() + '/openapi.json' + (store.versionParam() ? '?version=' + store.versionParam() : '')" target="_blank" rel="noopener">
+              <app-icon name="code" [size]="13" /> OpenAPI (JSON)
+            </a>
+            <a [href]="'/api/public/projects/' + store.slug() + '/openapi.yaml' + (store.versionParam() ? '?version=' + store.versionParam() : '')" target="_blank" rel="noopener">
+              <app-icon name="code" [size]="13" /> OpenAPI (YAML)
+            </a>
+          </div>
+        }
+      </aside>
+      <app-side-resizer storageKey="docly:side-width:docs" cssVar="--sidebar-w" [defaultWidth]="276" />
+    }
+    <main class="docs-main" (click)="menuOpen.set(false)">
+      <router-outlet />
+      <footer class="docs-footer">
+        <div class="footer-links">
+          @for (l of project()?.footer_links ?? []; track l.url) {
+            <a [href]="l.url" [attr.target]="externalLink(l.url) ? '_blank' : null" rel="noopener">{{ l.label }}</a>
+          }
+          @if (project()?.support_url) {
+            <a [href]="project()!.support_url" target="_blank" rel="noopener">Suporte</a>
+          }
+          <a [href]="'/api/public/projects/' + store.slug() + '/llms.txt'" target="_blank" rel="noopener">llms.txt</a>
+        </div>
+        <span class="faint powered"><app-brand [size]="16" [label]="false" /> Feito com Docly</span>
+      </footer>
+    </main>
+  </div>
+}
+
+<!-- Pasta da barra lateral: páginas dela e, abaixo, as subpastas (pastas importadas do Postman ficam assim) -->
+<ng-template #navCat let-cat>
+  @let collapsed = isCatCollapsed(cat);
+  @let kids = tree().children(cat);
+  <div class="nav-cat" [class.collapsed]="collapsed" [class.nested]="cat.depth > 0" [class.is-hidden]="cat.hidden">
+    <button
+      class="nav-cat-head"
+      (click)="toggleCat(cat)"
+      [attr.aria-expanded]="!collapsed"
+      [attr.aria-controls]="'nav-cat-' + cat.id"
+      [title]="cat.title"
+    >
+      <app-icon name="chevron-down" [size]="14" class="nav-cat-chevron" />
+      <span class="nav-cat-title">{{ cat.title }}</span>
+      @if (cat.hidden) {
+        <app-icon name="eye-off" [size]="13" class="nav-cat-hidden" title="Pasta oculta: só aparece para quem está logado" />
+      }
+      @if (collapsed && section() === 'reference') {
+        <span class="nav-cat-methods" aria-hidden="true">
+          @for (m of catMethods(cat); track m) {
+            <span class="dot m-color {{ m }}"></span>
+          }
+        </span>
+      }
+      <span class="nav-cat-count">{{ tree().pages(cat).length }}</span>
+    </button>
+    <div class="nav-cat-body" [id]="'nav-cat-' + cat.id">
+      <div class="nav-cat-inner">
+        @if (cat.pages.length) {
+          <ul>
+            @for (p of cat.pages; track p.id) {
+              <ng-container *ngTemplateOutlet="item; context: { $implicit: p, depth: 0 }" />
+            }
+          </ul>
+        }
+        @if (kids.length) {
+          <div class="nav-cat-children">
+            @for (child of kids; track child.id) {
+              <ng-container *ngTemplateOutlet="navCat; context: { $implicit: child }" />
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #item let-p let-depth="depth">
+  <li>
+    <div class="nav-row" [class.has-toggle]="p.children.length">
+      <a
+        class="nav-link"
+        [class.active]="p.slug === pageSlug() && p.section === section()"
+        [class.hidden-page]="p.hidden"
+        [style.padding-left.px]="10 + depth * 14"
+        [routerLink]="[store.linkBase(), p.section, p.slug]"
+        [title]="p.title"
+        (click)="menuOpen.set(false)"
+      >
+        <span class="nav-title">{{ p.title }}</span>
+        @if (store.loadingPage() === p.section + '/' + p.slug) {
+          <span class="spinner nav-spinner" aria-hidden="true"></span>
+        }
+        @if (p.kind === 'endpoint') {
+          <span class="method {{ p.method }}">{{ short[p.method] }}</span>
+        }
+      </a>
+      @if (p.children.length) {
+        <button class="nav-toggle" (click)="toggle($event, p)" [attr.aria-label]="isOpen(p) ? 'Recolher' : 'Expandir'">
+          <app-icon [name]="isOpen(p) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+        </button>
+      }
+    </div>
+    @if (p.children.length && isOpen(p)) {
+      <ul>
+        @for (c of p.children; track c.id) {
+          <ng-container *ngTemplateOutlet="item; context: { $implicit: c, depth: depth + 1 }" />
+        }
+      </ul>
+    }
+  </li>
+</ng-template>
+
+@if (store.searchOpen()) {
+  <app-search-dialog (closed)="store.searchOpen.set(false)" (ask)="openAsk($event)" />
+}
+@if (store.askOpen()) {
+  <app-ask-panel (closed)="store.askOpen.set(false)" />
+}
+@if (cs.panelOpen()) {
+  <app-requests-panel (closed)="cs.panelOpen.set(false)" />
+}

@@ -1,0 +1,335 @@
+<header class="admin-top" (click)="closeMenus()">
+  <div class="admin-top-row">
+  <button class="btn btn-ghost btn-icon side-toggle" (click)="sideOpen.set(!sideOpen())" aria-label="Abrir navegação">
+    <app-icon name="menu" [size]="18" />
+  </button>
+  <a routerLink="/dashboard" class="admin-home" aria-label="Todos os projetos"><app-brand [size]="28" [label]="false" /></a>
+  <span class="crumb-sep">/</span>
+  <a routerLink="/dashboard" class="crumb">Projetos</a>
+  <span class="crumb-sep">/</span>
+  @if (store.project(); as pr) {
+    <span class="project-chip" [style.background]="pr.primary_color">{{ pr.name.charAt(0) }}</span>
+  }
+  <span class="crumb current" [title]="store.project()?.name ?? ''">{{ store.project()?.name }}</span>
+  @if (store.project(); as p) {
+    <span class="tag" [class.ok]="p.is_public">
+      <app-icon [name]="p.is_public ? 'globe' : 'lock'" [size]="12" />
+      {{ p.is_public ? 'Pública' : 'Privada' }}
+    </span>
+    @if (p.role !== 'owner') {
+      <span class="tag">{{ roleLabels[p.role] }}</span>
+    }
+  }
+  <span class="spacer"></span>
+  <a class="btn btn-sm" [href]="store.docsUrl()" target="_blank" rel="noopener">
+    <app-icon name="external" [size]="14" /> Ver documentação
+  </a>
+  <button class="btn btn-ghost btn-icon" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'">
+    <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+  </button>
+  <a class="avatar" routerLink="/account" [title]="'Minha conta (' + (auth.user()?.email ?? '') + ')'" aria-label="Minha conta">
+    {{ (auth.user()?.name || '?').charAt(0) }}
+  </a>
+  </div>
+  <div class="spectrum"><i></i><i></i><i></i><i></i><i></i></div>
+</header>
+
+@if (store.loading()) {
+  <div class="admin-loading"><span class="spinner"></span></div>
+} @else if (store.error()) {
+  <div class="admin-loading">
+    <div class="empty">
+      <h3>{{ store.error() }}</h3>
+      <a class="btn" routerLink="/dashboard">Voltar aos projetos</a>
+    </div>
+  </div>
+} @else {
+  <div class="admin-body" (click)="closeMenus()">
+    <aside class="admin-side" [class.open]="sideOpen()">
+      <nav class="admin-nav">
+        <a routerLink="." routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="sideOpen.set(false)"><app-icon name="chart" /> Visão geral</a>
+        <a routerLink="changelog" routerLinkActive="active" (click)="sideOpen.set(false)"><app-icon name="history" /> Changelog</a>
+        <a routerLink="import" routerLinkActive="active" (click)="sideOpen.set(false)"><app-icon name="upload" /> Importar e exportar</a>
+        <a routerLink="settings" routerLinkActive="active" (click)="sideOpen.set(false)"><app-icon name="settings" /> Configurações</a>
+      </nav>
+
+      <div class="tree-section">
+        <div class="version-row">
+          <app-icon name="branch" [size]="14" class="faint" />
+          <select class="select input-sm" [value]="store.versionId()" (change)="store.selectVersion(+$any($event.target).value)" aria-label="Versão da documentação">
+            @for (v of store.versions(); track v.id) {
+              <option [value]="v.id" [selected]="v.id === store.versionId()">
+                v{{ v.name }}{{ v.is_default ? ' (padrão)' : '' }}{{ v.is_beta ? ' (beta)' : '' }}{{ v.hidden ? ' (oculta)' : '' }}
+              </option>
+            }
+          </select>
+          <button class="btn btn-ghost btn-sm" (click)="openVersions(); $event.stopPropagation()" title="Gerenciar versões">Versões</button>
+        </div>
+        <div class="segmented tree-tabs">
+          <button [class.active]="store.section() === 'guides'" (click)="setSection('guides')">Guias</button>
+          <button [class.active]="store.section() === 'reference'" (click)="setSection('reference')">Referência</button>
+        </div>
+
+        @if (store.categories().length > 1) {
+          <div class="tree-actions">
+            <button class="link-btn" (click)="setAllCats(!allCollapsed())">
+              {{ allCollapsed() ? 'Expandir todos' : 'Recolher todos' }}
+            </button>
+          </div>
+        }
+        <div class="tree" cdkDropListGroup>
+          @for (cat of tree().roots; track cat.id; let first = $first; let last = $last) {
+            <ng-container *ngTemplateOutlet="treeCat; context: { $implicit: cat, first: first, last: last }" />
+          } @empty {
+            <p class="faint tree-none">Nenhuma categoria ainda.</p>
+          }
+
+          <!-- Declarado aqui dentro para as listas de páginas das subpastas entrarem no mesmo grupo de arrastar -->
+          <ng-template #treeCat let-cat let-first="first" let-last="last">
+            @let collapsed = isCatCollapsed(cat.id);
+            @let kids = tree().children(cat);
+            @let hiddenBy = tree().hiddenBy(cat);
+            <div class="tree-cat" [class.collapsed]="collapsed" [class.nested]="cat.depth > 0" [class.is-hidden]="cat.hidden">
+              <div class="tree-cat-head">
+                <button
+                  class="tree-cat-toggle"
+                  (click)="toggleCat(cat.id); $event.stopPropagation()"
+                  [attr.aria-expanded]="!collapsed"
+                  [attr.aria-controls]="'tree-cat-' + cat.id"
+                  [title]="cat.title"
+                >
+                  <app-icon name="chevron-down" [size]="13" class="tree-cat-chevron" />
+                  <app-icon name="folder" [size]="13" class="tree-cat-folder" />
+                  <span class="tree-cat-title">{{ cat.title }}</span>
+                  @if (cat.hidden) {
+                    <app-icon name="eye-off" [size]="13" class="tree-cat-hidden" title="Pasta oculta: só aparece para quem está logado" />
+                  }
+                  <span class="tree-cat-count">{{ tree().pages(cat).length }}</span>
+                </button>
+                @if (store.canEdit()) {
+                <button class="btn btn-ghost btn-icon btn-sm" (click)="openPageDialog(cat); $event.stopPropagation()" [attr.aria-label]="'Nova página em ' + cat.title" title="Nova página">
+                  <app-icon name="plus" [size]="14" />
+                </button>
+                <div class="menu-wrap">
+                  <button class="btn btn-ghost btn-icon btn-sm" (click)="toggleMenu($event, cat.id)" aria-label="Opções da categoria">
+                    <app-icon name="more" [size]="14" />
+                  </button>
+                  @if (menuFor() === cat.id) {
+                    <!-- Preso à janela, abaixo do botão: a barra lateral (que rola) não corta o menu -->
+                    <div
+                      class="menu menu-fixed"
+                      [style.top.px]="menuPos().top"
+                      [style.bottom.px]="menuPos().bottom"
+                      [style.left.px]="menuPos().left"
+                      [style.right.px]="menuPos().right"
+                      (click)="$event.stopPropagation()"
+                      (keydown.escape)="closeMenus()"
+                    >
+                      <p class="menu-label" [title]="cat.title">{{ cat.title }}</p>
+                      <button class="menu-rich" (click)="toggleCategoryHidden(cat)">
+                        <app-icon [name]="cat.hidden ? 'eye' : 'eye-off'" [size]="14" />
+                        @if (cat.hidden) {
+                          <span>Publicar pasta<small>Volta a aparecer para todos</small></span>
+                        } @else if (hiddenBy) {
+                          <span>Ocultar pasta<small>Já está oculta pela pasta "{{ hiddenBy.title }}"</small></span>
+                        } @else {
+                          <span>Ocultar pasta<small>Só quem está logado vê, com tudo o que há dentro</small></span>
+                        }
+                      </button>
+                      <hr />
+                      <button (click)="openCategoryDialog(cat)"><app-icon name="folder" [size]="14" /> Nova subcategoria</button>
+                      <button (click)="openRename(cat)"><app-icon name="pencil" [size]="14" /> Renomear</button>
+                      <button (click)="moveCategory(cat, -1)" [disabled]="first"><app-icon name="arrow-left" [size]="14" style="transform:rotate(90deg)" /> Mover para cima</button>
+                      <button (click)="moveCategory(cat, 1)" [disabled]="last"><app-icon name="arrow-right" [size]="14" style="transform:rotate(90deg)" /> Mover para baixo</button>
+                      <button class="danger" (click)="deleteCategory(cat)"><app-icon name="trash" [size]="14" /> Excluir</button>
+                    </div>
+                  }
+                </div>
+                }
+              </div>
+              <div class="tree-cat-body" [id]="'tree-cat-' + cat.id">
+                <div class="tree-cat-inner">
+                  <ul class="tree-pages" cdkDropList [cdkDropListData]="cat.pages" [cdkDropListDisabled]="!store.canEdit()" (cdkDropListDropped)="dropPage($event, cat)">
+                    @for (p of cat.pages; track p.id) {
+                      <li cdkDrag [cdkDragData]="p" class="tree-item">
+                        <div class="tree-row" [class.active]="store.activePageId() === p.id">
+                          <span class="grip" cdkDragHandle aria-hidden="true"><app-icon name="grip" [size]="13" /></span>
+                          <a [routerLink]="['pages', p.id]" [title]="p.title" (click)="sideOpen.set(false)">
+                            @if (p.kind === 'endpoint') {
+                              <span class="method {{ p.method }}">{{ short[p.method] }}</span>
+                            } @else {
+                              <app-icon name="file" [size]="14" class="faint" />
+                            }
+                            <span class="tree-title">{{ p.title }}</span>
+                            @if (store.loadingPageId() === p.id) {
+                              <span class="spinner tree-spinner" aria-hidden="true"></span>
+                            }
+                            @if (p.hidden) {
+                              <app-icon name="eye-off" [size]="13" class="faint" title="Oculta" />
+                            }
+                          </a>
+                        </div>
+                        @if (p.children.length) {
+                          <ul class="tree-children">
+                            @for (c of p.children; track c.id) {
+                              <li>
+                                <div class="tree-row" [class.active]="store.activePageId() === c.id">
+                                  <a [routerLink]="['pages', c.id]" [title]="c.title" (click)="sideOpen.set(false)">
+                                    @if (c.kind === 'endpoint') {
+                                      <span class="method {{ c.method }}">{{ short[c.method] }}</span>
+                                    } @else {
+                                      <app-icon name="file" [size]="14" class="faint" />
+                                    }
+                                    <span class="tree-title">{{ c.title }}</span>
+                                    @if (store.loadingPageId() === c.id) {
+                                      <span class="spinner tree-spinner" aria-hidden="true"></span>
+                                    }
+                                    @if (c.hidden) {
+                                      <app-icon name="eye-off" [size]="13" class="faint" />
+                                    }
+                                  </a>
+                                </div>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      </li>
+                    } @empty {
+                      @if (store.canEdit() && !kids.length) {
+                        <li class="tree-empty">
+                          <button class="link-btn" (click)="openPageDialog(cat); $event.stopPropagation()">+ Adicionar página</button>
+                        </li>
+                      }
+                    }
+                  </ul>
+                  @if (kids.length) {
+                    <div class="tree-cat-children">
+                      @for (child of kids; track child.id; let f = $first; let l = $last) {
+                        <ng-container *ngTemplateOutlet="treeCat; context: { $implicit: child, first: f, last: l }" />
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          </ng-template>
+        </div>
+
+        @if (store.canEdit()) {
+          <button class="btn btn-sm btn-ghost add-cat" (click)="openCategoryDialog(); $event.stopPropagation()">
+            <app-icon name="plus" [size]="14" /> Nova categoria
+          </button>
+        }
+      </div>
+    </aside>
+    <app-side-resizer storageKey="docly:side-width:admin" cssVar="--admin-side-w" [defaultWidth]="288" [min]="220" />
+
+    <main class="admin-main" (click)="sideOpen.set(false)">
+      <router-outlet />
+    </main>
+  </div>
+}
+
+@if (versionsOpen()) {
+  <div appOverlay (dismiss)="versionsOpen.set(false)">
+    <div class="modal wide" (keydown.escape)="versionsOpen.set(false)" role="dialog" aria-label="Versões">
+      <div class="modal-head">
+        <h2>Versões da documentação</h2>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost btn-icon btn-sm" (click)="versionsOpen.set(false)" aria-label="Fechar"><app-icon name="x" [size]="16" /></button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Cada versão tem seus próprios guias e endpoints. Os leitores trocam de versão pelo seletor no topo da documentação.</p>
+        <ul class="version-list">
+          @for (v of store.versions(); track v.id) {
+            <li>
+              <strong class="mono">v{{ v.name }}</strong>
+              @if (v.is_default) { <span class="tag ok">Padrão</span> }
+              @if (v.is_beta) { <span class="tag info">Beta</span> }
+              @if (v.is_deprecated) { <span class="tag warn">Descontinuada</span> }
+              @if (v.hidden) { <span class="tag">Oculta</span> }
+              <span class="spacer"></span>
+              @if (store.canAdmin()) {
+                @if (!v.is_default) {
+                  <button class="btn btn-sm btn-ghost" (click)="updateVersion(v, { is_default: true })">Tornar padrão</button>
+                }
+                <button class="btn btn-sm btn-ghost" (click)="updateVersion(v, { is_beta: !v.is_beta })">{{ v.is_beta ? 'Tirar beta' : 'Marcar beta' }}</button>
+                <button class="btn btn-sm btn-ghost" (click)="updateVersion(v, { is_deprecated: !v.is_deprecated })">{{ v.is_deprecated ? 'Reativar' : 'Descontinuar' }}</button>
+                @if (!v.is_default) {
+                  <button class="btn btn-sm btn-ghost" (click)="updateVersion(v, { hidden: !v.hidden })">{{ v.hidden ? 'Mostrar' : 'Ocultar' }}</button>
+                  <button class="btn btn-sm btn-ghost btn-icon" (click)="deleteVersion(v)" aria-label="Excluir versão"><app-icon name="trash" [size]="14" /></button>
+                }
+              }
+            </li>
+          }
+        </ul>
+        @if (store.canAdmin()) {
+          <form class="version-create" (ngSubmit)="createVersion()">
+            <div class="field">
+              <label for="v-name">Nova versão</label>
+              <input id="v-name" class="input input-sm" name="vname" [(ngModel)]="newVersionName" placeholder="Ex.: 2.1" />
+            </div>
+            <div class="field">
+              <label for="v-fork">Copiar conteúdo de</label>
+              <select id="v-fork" class="select input-sm" name="vfork" [(ngModel)]="forkFrom">
+                <option [ngValue]="null">Começar vazia</option>
+                @for (v of store.versions(); track v.id) {
+                  <option [ngValue]="v.id">v{{ v.name }}</option>
+                }
+              </select>
+            </div>
+            <label class="check"><input type="checkbox" name="vbeta" [(ngModel)]="newVersionBeta" /> Beta</label>
+            <button class="btn btn-primary btn-sm" type="submit" [disabled]="busy() || !newVersionName.trim()">Criar versão</button>
+          </form>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (dialog(); as d) {
+  <div appOverlay (dismiss)="dialog.set(null)">
+    <form class="modal" (ngSubmit)="submitDialog()" (keydown.escape)="dialog.set(null)">
+      <div class="modal-head">
+        <h2>
+          {{ dialogTitle(d) }}
+        </h2>
+      </div>
+      <div class="modal-body">
+        @if (d.kind === 'page') {
+          <div class="segmented">
+            <button type="button" [class.active]="newKind === 'doc'" (click)="newKind = 'doc'">Página de texto</button>
+            <button type="button" [class.active]="newKind === 'endpoint'" (click)="newKind = 'endpoint'">Endpoint</button>
+          </div>
+        }
+        <div class="field">
+          <label for="dlg-title">{{ d.kind === 'page' ? 'Título' : 'Nome da categoria' }}</label>
+          <input id="dlg-title" class="input" name="title" [(ngModel)]="newTitle" required autofocus [placeholder]="d.kind === 'page' ? (newKind === 'endpoint' ? 'Ex.: Listar pedidos' : 'Ex.: Autenticação') : 'Ex.: Pedidos'" />
+        </div>
+        @if (d.kind === 'page' && newKind === 'endpoint') {
+          <div class="field">
+            <label for="dlg-path">Método e caminho</label>
+            <div class="method-path">
+              <select class="select m-color {{ newMethod }}" name="method" [(ngModel)]="newMethod" aria-label="Método HTTP">
+                @for (m of methods; track m) {
+                  <option [value]="m">{{ m.toUpperCase() }}</option>
+                }
+              </select>
+              <input id="dlg-path" class="input code" name="path" [(ngModel)]="newPath" placeholder="/orders/{id}" spellcheck="false" />
+            </div>
+            <span class="hint">Use chaves para parâmetros de path, como <code>{{ '{id}' }}</code>.</span>
+          </div>
+        }
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" (click)="dialog.set(null)">Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="busy() || !newTitle.trim()">
+          @if (busy()) {
+            <span class="spinner"></span>
+          }
+          {{ d.kind === 'rename' ? 'Salvar nome' : d.kind === 'page' ? 'Criar página' : d.parent ? 'Criar subcategoria' : 'Criar categoria' }}
+        </button>
+      </div>
+    </form>
+  </div>
+}

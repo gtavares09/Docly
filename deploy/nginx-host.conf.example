@@ -1,0 +1,74 @@
+# Docly atrás do nginx do servidor (HTTPS com Let's Encrypt), opcionalmente com o Cloudflare na frente.
+# Copie para /etc/nginx/conf.d/docly.conf, troque o domínio e, no .env do Docly, use:
+#   DOCLY_PORT=127.0.0.1:8081            (o container só aceita conexões do próprio servidor)
+#   DOCLY_PUBLIC_APP_URL / DOCLY_PUBLIC_API_URL / DOCLY_CORS_ORIGINS = https://docs.suaempresa.com
+#
+# Certificado (com o bloco da porta 80 já ativo):
+#   certbot certonly --webroot -w /var/www/html -d docs.suaempresa.com --deploy-hook "systemctl reload nginx"
+# Antes de o certificado existir, deixe só o bloco da porta 80 (o nginx -t falha sem os arquivos .pem).
+
+server {
+    listen 80;
+    server_name docs.suaempresa.com;
+
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    # Sem "http2" aqui se outro site do servidor já declara a porta 443 sem ele (evita o aviso
+    # "protocol options redefined"). Com o Cloudflare na frente não faz diferença.
+    listen 443 ssl;
+    server_name docs.suaempresa.com;
+
+    ssl_certificate     /etc/letsencrypt/live/docs.suaempresa.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/docs.suaempresa.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Só com o Cloudflare (proxy ligado): IP real do visitante, usado no limite de tentativas de login.
+    # O header CF-Connecting-IP só é aceito quando a conexão vem de um IP do Cloudflare.
+    # Lista atualizada: https://www.cloudflare.com/ips/  (sem Cloudflare, apague este bloco)
+    set_real_ip_from 173.245.48.0/20;
+    set_real_ip_from 103.21.244.0/22;
+    set_real_ip_from 103.22.200.0/22;
+    set_real_ip_from 103.31.4.0/22;
+    set_real_ip_from 141.101.64.0/18;
+    set_real_ip_from 108.162.192.0/18;
+    set_real_ip_from 190.93.240.0/20;
+    set_real_ip_from 188.114.96.0/20;
+    set_real_ip_from 197.234.240.0/22;
+    set_real_ip_from 198.41.128.0/17;
+    set_real_ip_from 162.158.0.0/15;
+    set_real_ip_from 104.16.0.0/13;
+    set_real_ip_from 104.24.0.0/14;
+    set_real_ip_from 172.64.0.0/13;
+    set_real_ip_from 131.0.72.0/22;
+    set_real_ip_from 2400:cb00::/32;
+    set_real_ip_from 2606:4700::/32;
+    set_real_ip_from 2803:f800::/32;
+    set_real_ip_from 2405:b500::/32;
+    set_real_ip_from 2405:8100::/32;
+    set_real_ip_from 2a06:98c0::/29;
+    set_real_ip_from 2c0f:f248::/32;
+    real_ip_header CF-Connecting-IP;
+
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+
+    # Upload de imagens e importação de OpenAPI (o Docly aceita até 16 MB)
+    client_max_body_size 16m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Substitui (não acrescenta): o Docly recebe só o IP já validado acima.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        # Respostas do assistente de IA chegam aos poucos (streaming)
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
